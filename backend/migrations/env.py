@@ -14,6 +14,7 @@ from app.domains.product.models import InquiryProductMatch, Product  # noqa: F40
 from app.domains.communication.models import Communication, CommunicationVersion  # noqa: F401
 from app.domains.audit.models import AuditLog  # noqa: F401
 from app.domains.customer.models import CustomerProfile, CustomerRiskSignal  # noqa: F401
+from app.domains.research.models import BusinessQuestion, DiscoveryCandidate, ResearchRun  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)

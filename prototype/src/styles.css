@@ -27,3 +27,14 @@
 .riskhead{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
 .riskhead b{font-size:12px;letter-spacing:.02em}
 .pill.red{background:#fdebea;color:#a82d26}
+
+/* 研究面板：候选与证据必须视觉可分 */
+.runs{display:grid;gap:9px;margin-top:4px}
+.runs article{border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;gap:7px}
+.runs small{color:var(--muted);font-size:11px}
+.provideroutcomes{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.provideroutcomes li{display:flex;flex-wrap:wrap;gap:7px;align-items:center;font-size:11px}
+.provideroutcomes b{font-size:12px}
+.candidateactions{display:inline-flex;gap:7px}
+.candidateactions .primary,.candidateactions .secondary{padding:7px 11px;font-size:12px}
+.qadd .primary{white-space:nowrap}

@@ -2,6 +2,7 @@ import {useState} from 'react'
 import {
   BookOpen, Check, CircleNotch, MagnifyingGlass, Plus, Quotes, ShieldCheck, Sparkle, Warning, X,
 } from '@phosphor-icons/react'
+import {ResearchPanel} from './ResearchPanel'
 
 const SOURCE_CATEGORY_LABELS = {
   CUSTOMER_INQUIRY: '客户询盘',
@@ -27,28 +28,11 @@ function Block({title, extra}) {
   return <div className="block"><h3>{title}</h3>{extra}</div>
 }
 
-export function Knowledge({state, questions, setQuestions, toast, onOpenDrawer, zhihuEnabled, setZhihuEnabled}) {
-  const {evidence, insights, researching, error, reload} = state
-  const [newQuestion, setNewQuestion] = useState('')
+export function Knowledge({state, researchState, questions, setQuestions, toast, onOpenDrawer, zhihuEnabled, setZhihuEnabled}) {
+  const {evidence, insights, error, reload} = state
   const [manual, setManual] = useState(EMPTY_MANUAL)
   const [insight, setInsight] = useState(EMPTY_INSIGHT)
   const [busy, setBusy] = useState('')
-
-  const handleResearch = async () => {
-    if (!questions.length) {
-      toast('请先添加业务问题')
-      return
-    }
-    setBusy('research')
-    const outcomes = await state.research(questions)
-    const captured = outcomes.filter(item => item.outcome?.status === 'CAPTURED').length
-    const unavailable = outcomes.filter(item => item.outcome?.status === 'UNAVAILABLE').length
-    const failed = outcomes.length - captured - unavailable
-    if (captured) toast(`已采集 ${captured} 条证据`)
-    if (unavailable) toast(`${unavailable} 个问题的研究来源当前不可用`)
-    if (failed) toast(`${failed} 个问题研究失败，可重试`)
-    setBusy('')
-  }
 
   const handleAddManual = async () => {
     if (!manual.title.trim() || !manual.content.trim()) {
@@ -113,22 +97,7 @@ export function Knowledge({state, questions, setQuestions, toast, onOpenDrawer, 
       <b>来源边界</b> 知乎实时接入为 NO-GO；当前仅使用标记为 DEMO 的演示来源与手工导入证据。
     </div>
     {error && <div className="formerror" role="alert"><Warning/>{error}<button className="textbutton" onClick={reload}>重试</button></div>}
-    <div className="questions">
-      <Block title="业务问题" extra={<Pill t="blue"><Sparkle/>AI 推荐</Pill>}/>
-      {questions.map((question, index) => <div className="question" key={question + index}>
-        <span>{index + 1}</span>
-        <input value={question} onChange={e => setQuestions(value => value.map((item, i) => i === index ? e.target.value : item))}/>
-        <button onClick={() => setQuestions(value => value.filter((_, i) => i !== index))} aria-label={`删除问题 ${index + 1}`}><X/></button>
-      </div>)}
-      <div className="qadd">
-        <input value={newQuestion} onChange={e => setNewQuestion(e.target.value)} placeholder="添加业务问题"/>
-        <button className="secondary" onClick={() => {if (newQuestion.trim()) {setQuestions(value => [...value, newQuestion.trim()]); setNewQuestion('')}}}><Plus/>添加</button>
-        <button className="primary" disabled={!zhihuEnabled || Boolean(busy)} onClick={handleResearch}>
-          {busy === 'research' ? <CircleNotch className="spin"/> : <MagnifyingGlass/>}{busy === 'research' ? '研究中' : '开始研究'}
-        </button>
-      </div>
-    </div>
-    {!zhihuEnabled && <div className="empty"><BookOpen/><h3>知乎演示数据源已关闭</h3><p>手工导入证据与企业资料仍可使用。</p><button className="secondary" onClick={() => setZhihuEnabled(true)}>重新启用</button></div>}
+    {researchState && <ResearchPanel state={researchState} toast={toast}/>}
     <Block title={`证据列表 · ${evidence.length} 条`} extra={<button onClick={onOpenDrawer}>查看证据抽屉</button>}/>
     {evidence.length === 0
       ? <div className="empty"><BookOpen/><h3>尚无证据</h3><p>执行研究或手工导入证据，证据会保存快照与来源信息。</p></div>

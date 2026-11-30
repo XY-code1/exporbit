@@ -12,6 +12,7 @@ from app.api.evidence import router as evidence_router
 from app.api.inquiries import router as inquiries_router
 from app.api.inquiry_files import router as inquiry_files_router
 from app.api.products import router as products_router
+from app.api.research import router as research_router
 from app.core.config import settings
 from app.core.errors import AppError, app_error_handler
 from app.infrastructure.database import engine
@@ -43,5 +44,6 @@ app.include_router(inquiry_files_router, prefix="/api/v1")
 app.include_router(evidence_router, prefix="/api/v1")
 app.include_router(products_router, prefix="/api/v1")
 app.include_router(customers_router, prefix="/api/v1")
+app.include_router(research_router, prefix="/api/v1")
 app.include_router(communications_router, prefix="/api/v1")
 

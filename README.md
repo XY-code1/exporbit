@@ -499,9 +499,9 @@ This diagram represents the intended architecture. Actual implementation status 
 | Evidence Provenance | PASS | `outputs/POC_05_VALIDATION_REPORT.md` |
 | 知乎 LIVE 获取 | NO-GO，保留 DEMO + 手工导入 | `docs/ZHIHU_PROVIDER_DECISION.md` |
 
-- 迁移链：`0001 → … → 0009`，head `20261130_0009`；dev 与 test 库均已验证。
-- 后端全量测试：**需数据库**。`REQUIRE_TEST_DB=1` + 已迁移的 PostgreSQL 为 **223 passed / 0 skipped**（本机 compose + `0001→0009` 实测）；无数据库时严格模式直接失败，宽松模式下依赖数据库的用例跳过并打印未验证告警。详见下方「运行测试」与 `docs/CURRENT_IMPLEMENTATION_STATUS.md`。
-- 原型前端：`npm run build`、`npm run test:sites`（4）、`npm run test:extractions`（9）、`npm run test:ui`（27）均通过。
+- 迁移链：`0001 → … → 0010`，head `20261130_0010`；dev 与 test 库均已验证。
+- 后端全量测试：**需数据库**。`REQUIRE_TEST_DB=1` + 已迁移的 PostgreSQL 为 **240 passed / 0 skipped**（本机 compose + `0001→0010` 实测）；无数据库时严格模式直接失败，宽松模式下依赖数据库的用例跳过并打印未验证告警。详见下方「运行测试」与 `docs/CURRENT_IMPLEMENTATION_STATUS.md`。
+- 原型前端：`npm run build`、`npm run test:sites`（4）、`npm run test:extractions`（9）、`npm run test:ui`（34）均通过。
 - 完整收口记录：`docs/STAGE_0_GATE_REPORT.md`。
 
 ### 运行测试
@@ -555,10 +555,10 @@ cd backend && pytest
 
 正在推进：
 
+- 阶段 3（Knowledge & Evidence）：业务问题与 research_run 持久化、Provider 模式与单源故障隔离、discovery candidate 人工晨升已完成，见 `docs/STAGE_3_IMPLEMENTATION_REPORT.md`
 - 阶段 2 收尾：产品资料缺口的跨询盘视图（P1）
-- 阶段 3：Knowledge & Evidence
 
-> 已知限制：客户调查仅消费本系统已有抽取结果，未接入外部企业信息源（相关 connector 均未连接），因此业务描述、规模、经营年限在无外部来源时恒为「数据不足」；`actor_id` 仍是固定本地用户；前端仍为 `prototype/`。详见 `docs/STAGE_2_IMPLEMENTATION_REPORT.md` 第 5 节。
+> 已知限制：研究目前只接入 `zhihu_demo` 一个可执行源，海外搜索 / 官方来源 / 企业知识均未接入；研究为同步执行，接入慢速外部源后需改为异步。`actor_id` 仍是固定本地用户；前端仍为 `prototype/`。详见 `docs/STAGE_3_IMPLEMENTATION_REPORT.md` 第 6 节。
 
 尚未完成：
 
@@ -595,6 +595,7 @@ docs/
 ├── NEXT_SPRINT_PLAN.md
 ├── STAGE_1_CLOSURE_REPORT.md
 ├── STAGE_2_IMPLEMENTATION_REPORT.md
+├── STAGE_3_IMPLEMENTATION_REPORT.md
 └── ZHIHU_S3_POC_PLAN.md
 ```
 

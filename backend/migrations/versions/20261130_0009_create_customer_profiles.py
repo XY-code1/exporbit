@@ -129,6 +129,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Rows using the customer actions must be removed before the narrower
+    # constraint can be re-added (same ordering issue as 0010).
+    op.execute(f"DELETE FROM audit_logs WHERE action IN ({_actions_sql(_NEW_AUDIT_ACTIONS)})")
     op.drop_constraint("ck_audit_logs_action", "audit_logs", type_="check")
     op.create_check_constraint(
         "ck_audit_logs_action",

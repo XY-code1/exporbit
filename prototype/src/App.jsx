@@ -10,6 +10,8 @@ import {FieldEditor, FIELD_LABELS} from './FieldEditor'
 import {useInquirySnapshot} from './useInquirySnapshot'
 import {CustomerIntelligence} from './CustomerIntelligence'
 import {useCustomerProfile} from './useCustomerProfile'
+import {useResearch} from './useResearch'
+import {ResearchPanel} from './ResearchPanel'
 import {ProductMatching} from './ProductMatching'
 import {Knowledge} from './Knowledge'
 import {Reply} from './Reply'
@@ -212,6 +214,7 @@ export function App() {
   const extractionState = useInquiryExtractions(active)
   const snapshotState = useInquirySnapshot(active)
   const customerState = useCustomerProfile(active)
+  const researchState = useResearch(active)
   const evidenceState = useInquiryEvidence(active)
   const matchState = useProductMatches(active)
   const communicationState = useCommunication(active)
@@ -312,7 +315,7 @@ export function App() {
                 : tab === 'match'
                   ? <ProductMatching state={matchState} toast={pop}/>
                   : tab === 'knowledge'
-                  ? <Knowledge state={evidenceState} questions={questions} setQuestions={setQuestions} toast={pop} onOpenDrawer={() => setDrawer(true)} zhihuEnabled={zhihuEnabled} setZhihuEnabled={setZhihuEnabled}/>
+                  ? <Knowledge state={evidenceState} researchState={researchState} questions={questions} setQuestions={setQuestions} toast={pop} onOpenDrawer={() => setDrawer(true)} zhihuEnabled={zhihuEnabled} setZhihuEnabled={setZhihuEnabled}/>
                   : <Reply state={communicationState} evidence={evidenceState.evidence} insights={evidenceState.insights} toast={pop}/>}
       </main>
       <Actions setTab={setTab} drawer={() => setDrawer(true)} evidenceCount={evidenceState.evidence.length} current={current}/>

@@ -53,6 +53,9 @@ def test_required_tables_cover_the_full_migration_chain():
         "audit_logs",
         "customer_profiles",
         "customer_risk_signals",
+        "business_questions",
+        "research_runs",
+        "discovery_candidates",
     }
 
 
