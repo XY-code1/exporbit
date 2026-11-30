@@ -10,6 +10,8 @@ from app.domains.inquiry.file_models import InquiryFile  # noqa: F401
 from app.domains.llm_run.models import LLMRun  # noqa: F401
 from app.domains.evidence.models import Evidence, Insight, InsightEvidence, SourceProvider  # noqa: F401
 from app.domains.extraction.models import InquiryExtractionRecord  # noqa: F401
+from app.domains.product.models import InquiryProductMatch, Product  # noqa: F401
+from app.domains.communication.models import Communication, CommunicationVersion  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)
