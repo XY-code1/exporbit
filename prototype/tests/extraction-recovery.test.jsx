@@ -3,9 +3,26 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import {App, resolveActiveInquiryId} from '../src/App'
 import {inquiryApi} from '../src/api/inquiries'
+import {productApi} from '../src/api/products'
+import {evidenceApi} from '../src/api/evidence'
+import {communicationApi} from '../src/api/communications'
 
 vi.mock('../src/api/inquiries', () => ({inquiryApi: {
   list: vi.fn(), get: vi.fn(), create: vi.fn(), latestExtraction: vi.fn(), extractionHistory: vi.fn(), extract: vi.fn(),
+}}))
+
+vi.mock('../src/api/products', () => ({productApi: {
+  list: vi.fn(), create: vi.fn(), listMatches: vi.fn(), addMatch: vi.fn(), updateMatch: vi.fn(), deleteMatch: vi.fn(),
+}}))
+
+vi.mock('../src/api/evidence', () => ({evidenceApi: {
+  providers: vi.fn(), list: vi.fn(), captureManual: vi.fn(), captureProvider: vi.fn(),
+  detail: vi.fn(), insights: vi.fn(), createInsight: vi.fn(), provenance: vi.fn(),
+}}))
+
+vi.mock('../src/api/communications', () => ({communicationApi: {
+  list: vi.fn(), ensure: vi.fn(), get: vi.fn(), generate: vi.fn(), versions: vi.fn(),
+  saveVersion: vi.fn(), restoreVersion: vi.fn(), confirm: vi.fn(), revoke: vi.fn(),
 }}))
 
 const inquiry = id => ({id, customer_name: `Customer ${id}`, subject: `RFQ ${id}`, raw_text: `Original ${id}`,
@@ -39,6 +56,16 @@ beforeEach(() => {
     records[id].unshift(result)
     return result
   })
+  productApi.list.mockResolvedValue({items: []})
+  productApi.listMatches.mockResolvedValue({items: []})
+  evidenceApi.list.mockResolvedValue({items: []})
+  evidenceApi.insights.mockResolvedValue({items: []})
+  evidenceApi.providers.mockResolvedValue({items: []})
+  communicationApi.ensure.mockImplementation(async id => ({
+    id: `comm-${id}`, inquiry_id: id, purpose: '澄清需求并推进报价', status: 'DRAFT',
+    current_version: null, revision: 1, created_at: '2026-11-30T00:00:00Z', updated_at: '2026-11-30T00:00:00Z',
+  }))
+  communicationApi.versions.mockResolvedValue({items: []})
 })
 afterEach(cleanup)
 

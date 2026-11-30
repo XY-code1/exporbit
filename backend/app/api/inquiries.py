@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Header, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.api.dependencies import get_llm_provider
 from app.application.inquiry_file_import_service import IncomingFile, InquiryFileImportService, MAX_IMPORT_FILES
 from app.application.inquiry_service import InquiryService
 from app.application.inquiry_extraction_service import InquiryExtractionService
@@ -13,18 +14,9 @@ from app.domains.inquiry.file_schemas import InquiryFileImportBatch
 from app.domains.inquiry.schemas import InquiryCreate, InquiryList, InquiryRead, InquiryUpdate, WorkflowStatus
 from app.domains.extraction.v2_schemas import ExtractionHistoryResponse, ExtractionResponse
 from app.infrastructure.database import get_session
-from app.providers.deepseek import DeepSeekProvider
 from app.providers.documents.contracts import MAX_FILE_BYTES
 
 router = APIRouter(prefix="/inquiries", tags=["inquiries"])
-
-
-async def get_llm_provider():
-    provider = DeepSeekProvider()
-    try:
-        yield provider
-    finally:
-        await provider.close()
 
 
 @router.post("", response_model=InquiryRead, status_code=status.HTTP_201_CREATED)

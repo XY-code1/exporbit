@@ -1,0 +1,1 @@
+"""Communication studio domain."""

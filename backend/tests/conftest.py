@@ -28,9 +28,15 @@ requires_db = pytest.mark.skipif(not database_available(), reason="PostgreSQL te
 
 def _truncate(connection) -> None:
     try:
-        connection.execute(text("TRUNCATE inquiry_files, inquiry_extractions, llm_runs, inquiries, customers RESTART IDENTITY CASCADE"))
+        connection.execute(
+            text(
+                "TRUNCATE inquiry_files, inquiry_extractions, llm_runs, inquiries, customers, "
+                "inquiry_product_matches, products, communications, communication_versions, "
+                "evidence, insights, insight_evidence, source_providers RESTART IDENTITY CASCADE"
+            )
+        )
     except Exception:
-        # llm_runs may not exist yet if the latest migration has not been applied
+        # Older migration states may not have every table yet.
         connection.execute(text("TRUNCATE inquiries, customers RESTART IDENTITY CASCADE"))
 
 
