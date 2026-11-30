@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (PostgreSQL, strict)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        # Matches the deployment baseline in docker-compose.yml.
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: exporbit
+          POSTGRES_USER: exporbit
+          POSTGRES_PASSWORD: exporbit_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U exporbit -d exporbit"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      # Strict mode: an unreachable or unmigrated database fails the job
+      # instead of silently skipping database-backed coverage.
+      REQUIRE_TEST_DB: "1"
+      DATABASE_URL: postgresql+psycopg://exporbit:exporbit_dev@localhost:5432/exporbit_test
+      PYTHONIOENCODING: utf-8
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Create the test database
+        run: |
+          PGPASSWORD=exporbit_dev psql -h localhost -U exporbit -d exporbit \
+            -v ON_ERROR_STOP=1 -f scripts/init-test-database.sql
+
+      - name: Apply migrations to the test database
+        working-directory: backend
+        run: alembic upgrade head
+
+      - name: Verify the migration head
+        working-directory: backend
+        run: alembic current --verbose
+
+      - name: Backend tests (strict, no skips permitted)
+        working-directory: backend
+        run: |
+          set -o pipefail
+          pytest -v --strict-markers | tee /tmp/pytest.out
+          # The strict gate already fails on an unusable database. This also
+          # catches an accidental skipif elsewhere silencing real coverage.
+          if grep -Eq '[0-9]+ skipped' /tmp/pytest.out; then
+            echo "::error::Tests were skipped in strict mode. Database-backed coverage must run."
+            exit 1
+          fi
+
+  prototype:
+    name: Prototype (build and tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: prototype
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: prototype/package-lock.json
+
+      - name: Install prototype dependencies
+        run: npm ci
+
+      - name: Extraction state tests
+        run: npm run test:extractions
+
+      - name: UI tests
+        run: npm run test:ui
+
+      - name: Build
+        run: npm run build
+
+      - name: Sites packaging tests
+        run: npm run test:sites
