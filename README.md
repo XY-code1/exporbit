@@ -363,7 +363,8 @@ The architecture follows a modular monolith approach with replaceable AI and kno
 
 Technology decisions are classified into:
 
-- **Selected**: Approved baseline technology.
+- **Selected**: Approved baseline technology, present in the code.
+- **Planned**: Approved baseline, not yet in the shipped prototype.
 - **To Validate**: Candidate requiring proof-of-concept validation.
 - **Deferred**: Not required for the initial MVP.
 
@@ -372,12 +373,12 @@ Technology decisions are classified into:
 | Technology | Purpose | Status |
 |---|---|---|
 | React | UI framework | Selected |
-| TypeScript | Type safety | Selected |
+| TypeScript | Type safety | Planned — `prototype/` 目前为 JSX |
 | Vite | Development and build tooling | Selected |
-| Tailwind CSS | Styling | Selected |
-| shadcn/ui | UI components | Selected |
+| Tailwind CSS | Styling | Planned — 目前为手写 CSS |
+| shadcn/ui | UI components | Planned — 未使用 |
 | TanStack Query | Server-state management | To Validate |
-| Vitest | Frontend testing | To Validate |
+| Vitest | Frontend testing | Selected |
 
 ### 7.2 Backend
 
@@ -430,7 +431,7 @@ No undocumented or unauthorized API should be assumed available.
 | Technology | Purpose | Status |
 |---|---|---|
 | Docker | Containerization | Selected |
-| Docker Compose | Local and MVP deployment | Selected |
+| Docker Compose | Local and MVP deployment | Selected — 目前仅 postgres 服务 |
 | Nginx | Reverse proxy | To Validate |
 | Kubernetes | Container orchestration | Deferred |
 
@@ -457,7 +458,7 @@ The selected technology stack is a baseline, not a reason to avoid future eviden
 
 ```text
                  Exporbit Frontend
-               React + TypeScript
+               React (prototype, JSX)
                         |
                      REST API
                         |
@@ -485,9 +486,21 @@ This diagram represents the intended architecture. Actual implementation status 
 
 ## 9. Project Status
 
+- 审计基线：`main` @ `6a1de1c`（2026-11-30 代码级审计，见 `docs/STAGE_4_5_AUDIT_REPORT.md`）
+- 迁移链：`0001 → … → 0010`，head `20261130_0010`；本次审计实测升级成功。
+- 后端全量测试：**需数据库**。`REQUIRE_TEST_DB=1` + 已迁移的 PostgreSQL 为 **240 passed / 0 skipped**（本次审计在 PostgreSQL 16.2 上复现）；无数据库时严格模式直接失败，宽松模式下依赖数据库的用例跳过并打印未验证告警。详见「运行测试」与 `docs/CURRENT_IMPLEMENTATION_STATUS.md`。
+- 原型前端：`npm run build`、`npm run test:sites`（4）、`npm run test:extractions`（9）、`npm run test:ui`（34）均通过。
+
 当前阶段：
 
-**阶段 0（架构评审与 POC）技术闸门已关闭 → 阶段 1（Inquiry Foundation）准备中**
+| 阶段 | 状态 |
+|---|---|
+| 0 架构评审与 POC | **已关闭**（2026-11-18） |
+| 1 Inquiry Foundation | **已完成并实测通过** |
+| 2 Product & Customer Intelligence | **部分完成** |
+| 3 Knowledge & Evidence | **已完成并实测通过** |
+| 4 Insight, Action & Communication | **部分完成**（Action 未开始） |
+| 5 Hardening & Demo Release | **未开始**（无认证/租户、无全栈部署、无备份恢复） |
 
 阶段 0 结论（2026-11-18）：
 
@@ -498,11 +511,6 @@ This diagram represents the intended architecture. Actual implementation status 
 | PDF/图片/EML 解析 | PASS | `outputs/POC_03_VALIDATION_REPORT.md` |
 | Evidence Provenance | PASS | `outputs/POC_05_VALIDATION_REPORT.md` |
 | 知乎 LIVE 获取 | NO-GO，保留 DEMO + 手工导入 | `docs/ZHIHU_PROVIDER_DECISION.md` |
-
-- 迁移链：`0001 → … → 0010`，head `20261130_0010`；dev 与 test 库均已验证。
-- 后端全量测试：**需数据库**。`REQUIRE_TEST_DB=1` + 已迁移的 PostgreSQL 为 **240 passed / 0 skipped**（本机 compose + `0001→0010` 实测）；无数据库时严格模式直接失败，宽松模式下依赖数据库的用例跳过并打印未验证告警。详见下方「运行测试」与 `docs/CURRENT_IMPLEMENTATION_STATUS.md`。
-- 原型前端：`npm run build`、`npm run test:sites`（4）、`npm run test:extractions`（9）、`npm run test:ui`（34）均通过。
-- 完整收口记录：`docs/STAGE_0_GATE_REPORT.md`。
 
 ### 运行测试
 
@@ -520,51 +528,37 @@ cd backend && pytest
 
 跳过的用例覆盖持久化、revision/409、文件导入与抽取 API；宽松模式的「通过」不代表这些行为已被验证。
 
-已完成：
+已完成（阶段 1–3，均实测通过）：
 
-- 产品定位与产品边界
-- PRD V1.1
-- Inquiry Workspace 产品设计
-- 用户流程设计
-- 产品决策文档
-- 桌面端低保真设计
-- 高保真 UI 探索
-- 第一版交互原型
+- 产品定位与产品边界、PRD V1.1、Inquiry Workspace 设计与决策文档
 - 后端最小骨架、迁移与 inquiry API 纵向切片
 - DeepSeek 结构化抽取与业务路径接入（不可变 extraction 记录）
 - PDF/图片/EML 解析与页级溯源
 - Evidence provenance、快照哈希与 Provider 故障隔离
-- Evidence/Insight API（手工与 DEMO 证据采集、证据列表/详情、洞察创建与溯源查询）
+- Evidence/Insight API（手工与 DEMO 证据采集、列表/详情、洞察创建与溯源查询）
 - AI 抽取结果写入 `extracted_fields`，人工字段按 `origin` 保护不被覆盖（A2）
-- CI 严格测试口径：数据库缺失或未迁移时失败，不再静默跳过（A1）
-
-- 审计日志 `audit_logs`（与业务同事务，记录操作者、时间、改前改后、动作类型，A3）
+- CI 严格测试口径：数据库缺失或未迁移时失败（A1）
+- 审计日志 `audit_logs`（与业务同事务，A3）
 - 字段级人工编辑、`If-Match`/409 并发控制与前端编辑入口（A4）
 - 文件失败重试与未关联失败文件查询（A5）
-- 端到端测试：创建 → 上传 → 抽取 → 人工修改 → 刷新校验（A6）
+- 端到端测试：创建 → 上传 → 抽取 → 人工修改 → 刷新校验（A6，HTTP 级）
 - 服务端 Snapshot 聚合、询盘列表游标分页、前后端统一上传限制
 - Evidence 编辑/删除与 Insight 更新（快照不可变；被引用证据拒绝删除）
-
-**阶段 1（Inquiry Foundation）技术任务已完成**，收口记录见 `docs/STAGE_1_CLOSURE_REPORT.md`。
-
-**阶段 2（Product & Customer Intelligence）进行中**，记录见 `docs/STAGE_2_IMPLEMENTATION_REPORT.md`：
-
-- 五维匹配（规格 / MOQ / OEM-ODM / 交付 / 认证）沿用上游实现，本轮补齐重新评估端点与验收测试
-- 客户情报：`customer_profiles` + `customer_risk_signals`（迁移 `0009`），背景字段带来源与状态
-- 风险以枚举信号与证据表达，**不生成评分**；「未发现信号」明确不等于「无风险」
-
-正在推进：
-
-- 阶段 3（Knowledge & Evidence）：业务问题与 research_run 持久化、Provider 模式与单源故障隔离、discovery candidate 人工晨升已完成，见 `docs/STAGE_3_IMPLEMENTATION_REPORT.md`
-- 阶段 2 收尾：产品资料缺口的跨询盘视图（P1）
-
-> 已知限制：研究目前只接入 `zhihu_demo` 一个可执行源，海外搜索 / 官方来源 / 企业知识均未接入；研究为同步执行，接入慢速外部源后需改为异步。`actor_id` 仍是固定本地用户；前端仍为 `prototype/`。详见 `docs/STAGE_3_IMPLEMENTATION_REPORT.md` 第 6 节。
+- 产品档案与五维匹配（规格 / MOQ / OEM-ODM / 交付 / 认证），UNKNOWN 不自动当 MATCH
+- 客户情报 `customer_profiles` + `customer_risk_signals`（迁移 `0009`）；风险不评分
+- 知识研究：业务问题、research_run、discovery candidate 人工晨升、单源故障隔离（迁移 `0010`）
+- 商务回复：不可变版本、恢复为新版本、`confirm`/`revoke` 带 `If-Match`（迁移 `0007`）
 
 尚未完成：
 
-- 阶段 2–5 的 MVP 业务能力
-- 知乎实时接入（NO-GO）、真实海外搜索与官方来源接入
-- 生产环境部署、备份恢复与监控
+- **阶段 4**：Action 数据模型 / API / 前端（`docs/STAGE_4_IMPLEMENTATION_PLAN.md`）
+- **阶段 2 收尾**：跨询盘产品缺口视图；多产品需求匹配；同名主体候选
+- **阶段 5**：认证与租户隔离、全栈部署、备份恢复演练、日志脱敏与监控
+- 知乎实时接入（维持 NO-GO）、真实海外搜索与官方来源接入
+
+> 已知限制：研究目前只接入 `zhihu_demo` 一个可执行源；研究为同步执行；`actor_id` 仍是固定本地用户；前端仍为 `prototype/`（JSX）。详见 `docs/CURRENT_IMPLEMENTATION_STATUS.md`。
+>
+> **安全提示：当前没有认证与租户隔离，不得将服务暴露到公网。**
 
 不要将原型中模拟的功能描述为已经实现的生产能力。
 
@@ -596,6 +590,9 @@ docs/
 ├── STAGE_1_CLOSURE_REPORT.md
 ├── STAGE_2_IMPLEMENTATION_REPORT.md
 ├── STAGE_3_IMPLEMENTATION_REPORT.md
+├── STAGE_4_5_AUDIT_REPORT.md
+├── STAGE_4_IMPLEMENTATION_PLAN.md
+├── STAGE_5_HARDENING_PLAN.md
 └── ZHIHU_S3_POC_PLAN.md
 ```
 

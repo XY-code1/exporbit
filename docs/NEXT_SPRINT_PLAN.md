@@ -1,355 +1,99 @@
 # Exporbit — Next Sprint Plan
 
 - Date: 2026-11-30
-- Basis: `docs/CURRENT_IMPLEMENTATION_STATUS.md` (code-evidence audit) and `docs/ZHIHU_S3_POC_PLAN.md`
+- Basis: `docs/STAGE_4_5_AUDIT_REPORT.md`（commit `6a1de1c` 的代码级审计与实测）
 - Status: **proposal awaiting approval. No implementation has started.**
-- Stage context: Stage 1 (Inquiry Foundation) per `docs/DEVELOPMENT_ROADMAP.md:16` is **not** near closure — see audit §4.
-- Constraints honoured throughout: no large refactor, no deletion of working code, no microservices, no LangGraph, no Redis, no Celery, no Product Intelligence implementation, no DEMO-as-LIVE, no frontend redesign.
-
----
+- Baseline verification: 迁移 `0001 → 0010`，`REQUIRE_TEST_DB=1 pytest` = **240 passed / 0 skipped**；原型 `build` + `test:extractions` 9 + `test:ui` 34 + `test:sites` 4 全部通过。
 
 ## 0. Sprint Framing
 
 ### Goal
-Convert three unverifiable Stage 1 claims — human-edit protection, revision/409, audit — into verified, observable behaviour, and close the import retry gap. Nothing else.
+
+收口阶段 4 的断点（Action 缺失），并启动阶段 5 的前置决策（认证/租户）。不重做已完成且已实测的阶段 1–3。
 
 ### Non-goals
-Product Intelligence implementation, Zhihu LIVE, UI redesign, TypeScript migration, pagination at scale, evidence editing.
+
+知乎 LIVE、自动发信、Redis/Celery/LangGraph、微服务、大规模重构、删除现有代码、前端技术栈迁移（除非选择 E6 迁移路线）。
 
 ### Sequencing
+
 ```
-A1 ──> A2 ──> A3 ──> A4 ──> A6
-                  └──> A5
-B1 (blocked, external)        C1, C2 (documents only)
+D2 ──> D3 ──> D4
+        └──> D5（可并入阶段5 E5）
+D6（独立，P1）
+E1（BLOCKED，决策）──> E2 ──> E3 / E4
+E6、E7（独立）
 ```
-A1 first and non-negotiable: until DB tests fail loudly on a missing database, no downstream "tested" claim means anything.
 
-### Capacity split (recommendation)
-~85% Workstream A, ~0% Workstream B (externally blocked), ~15% Workstream C (design documents only).
+### Capacity split（建议）
 
----
+约 70% 阶段 4（D2–D4），约 15% 阶段 5 前置（E1 决策 + E7 清单），约 15% 收尾与验证。
 
-## Workstream A — Inquiry Foundation Closure
+## 1. 现状摘要（实测）
 
-### A1 — Make database-backed tests fail loudly *(P0, prerequisite for everything)*
-
-**Scope**
-`backend/tests/conftest.py:17-26` silently converts an unreachable PostgreSQL into 38 skips, so the suite reports success while every persistence, revision/409, import and extraction-API guarantee goes unverified. Add a strict mode (env var, e.g. `REQUIRE_TEST_DB=1`) that **errors** instead of skipping, and make CI set it. Keep the skip default for local convenience. Add a CI PostgreSQL service matching `docker-compose.yml` (`postgres:16-alpine`) and run migrations before the suite.
-
-**Dependencies** None. Start here.
-
-**Files likely to change**
-`backend/tests/conftest.py`; CI workflow (add if absent); `README.md` test-running section.
-
-**Database impact** None (test infrastructure only).
-
-**API impact** None.
-
-**Tests** The suite itself is the deliverable. Verify both modes: strict errors without a DB; default still skips locally.
-
-**Acceptance criteria**
-- With `REQUIRE_TEST_DB=1` and no database: suite **fails** with a clear message; it does not report success.
-- With a database: **100 passed, 0 skipped**.
-- CI runs the strict mode on every push.
-- `README.md:503` and `docs/STAGE_0_GATE_REPORT.md:77` updated to state the number **and** the environment it requires.
-
----
-
-### A2 — Wire human-edit protection onto the real path *(P0)*
-
-**Scope**
-`merge_extraction` (`backend/app/domains/extraction/service.py:30-52`) implements the required rule correctly and is unit-tested, but its only non-test consumer is a validation script. The live route uses `InquiryExtractionService`, which never calls it, and `inquiries.extracted_fields` stays `{}` forever. Today protection holds only because nothing writes the field — an accident, not a policy.
-
-Make `InquiryExtractionService.extract` project the successful V2 extraction into `inquiries.extracted_fields` **through** a merge that preserves human-owned values, and record per-field `origin` (`AI` / `HUMAN`) per `docs/DATA_MODEL_DESIGN.md:57-59`.
-
-Adapt — do not rewrite — the existing merge. The V2 schema (`v2_schemas.py`) is nested (`customer`/`products`/`business`) while V1 merge is flat, so add a thin projection from V2 into the flat persisted field map. Keep `merge_extraction` and its passing tests intact. **Do not delete `ExtractionService`** (`AGENTS.md`: do not delete working code); if it becomes fully redundant, propose removal separately with evidence.
-
-Extraction records stay immutable; this only updates the inquiry's current field view.
-
-**Dependencies** A1 (to prove it).
-
-**Files likely to change**
-`backend/app/application/inquiry_extraction_service.py` (call merge, persist); `backend/app/domains/extraction/service.py` (add V2→flat projection, keep existing behaviour); `backend/app/domains/inquiry/schemas.py` (expose `origin` in read model); possibly a small `extraction/projection.py`.
-
-**Database impact**
-No migration. Uses the existing `inquiries.extracted_fields` JSONB. Per-field shape becomes `{value, status, origin, evidence_ids?}`. Existing rows hold `{}` and remain valid.
-
-**API impact**
-`GET /inquiries/{id}` — `extracted_fields` becomes populated (additive; previously always `{}`).
-`POST /inquiries/{id}/extract` — unchanged response shape; side effect now updates the inquiry's field view.
-
-**Tests**
-- AI re-run does **not** overwrite a `CONFIRMED`/`INFERRED` human value (must fail if merge is bypassed).
-- AI fills `INSUFFICIENT_DATA` / missing fields.
-- `NEEDS_CONFIRMATION` may be refreshed.
-- Unknown persisted keys preserved.
-- Failed extraction leaves `extracted_fields` untouched.
-- `origin` is `HUMAN` for human-set, `AI` for AI-set.
-- Extraction records remain immutable across re-runs.
-
-**Acceptance criteria**
-- A test fails if `merge_extraction` is removed from the path — the guarantee is falsifiable.
-- A human-confirmed field survives an arbitrary number of re-extractions.
-- `extracted_fields` is populated after a successful extraction.
-- `raw_text` and `revision` are never mutated by extraction (preserves `test_inquiry_extraction_api.py:53`).
-
----
-
-### A3 — Audit events *(P0)*
-
-**Scope**
-`audit_logs` is fully specified at `docs/DATA_MODEL_DESIGN.md:52` and referenced by `docs/API_DESIGN.md:115`, but no table, model or emission point exists. `llm_runs` audits **provider calls**, not **business changes**, and cannot answer "who changed what, when, from what value to what".
-
-Add an append-only `audit_logs` table and emit on inquiry mutations: create, update (field-level before/after), file import, extraction applied. Plain SQLAlchemy writes inside the existing transaction — **no queue, no Celery, no Redis, no event bus.**
-
-Single-user hackathon scope: `actor_id` may be a fixed local user; `actor_type` distinguishes `HUMAN` / `AI` / `SYSTEM`.
-
-**Dependencies** A1. Lands with or before A2 so A2's merges are recorded.
-
-**Files likely to change**
-New `backend/app/domains/audit/{models,repository,schemas}.py`; new migration `20261201_0006_create_audit_logs.py`; `inquiry_service.py`, `inquiry_extraction_service.py`, `inquiry_file_import_service.py` (emit); `backend/tests/conftest.py:31` (add to `TRUNCATE`).
-
-**Database impact**
-New table `audit_logs`: `id, actor_id, actor_type, inquiry_id, entity_type, entity_id, action, before_json, after_json, request_id, created_at`. Indexes `(entity_type, entity_id, created_at desc)` and `(inquiry_id, created_at desc)`. Append-only: no `UPDATE`/`DELETE` paths. Migration `0005 → 0006`, additive, no backfill.
-
-**API impact**
-No new public endpoint required this sprint. Optionally return `audit_event_id` on mutations to satisfy `API_DESIGN.md:115`. A read endpoint is deferred.
-
-**Tests**
-- Create/update/import/extraction each write exactly one audit row.
-- `before_json`/`after_json` capture the actual change.
-- Failed transaction writes **no** audit row (rolled back together).
-- Audit rows survive subsequent edits (append-only).
-- No credentials or raw inquiry text leak into audit payloads.
-- Migration `0006` upgrades and downgrades cleanly.
-
-**Acceptance criteria**
-- Every inquiry mutation is attributable: who, when, before, after.
-- Audit writes share the caller's transaction — no partial state.
-- `STAGE_0_GATE_REPORT.md:65`'s "审计日志" item can be honestly closed.
-
----
-
-### A4 — Field-level edit API + UI with `If-Match` *(P1)*
-
-**Scope**
-Backend optimistic concurrency is correct (`inquiry_service.py:56`, 428 without `If-Match`, 409 `REVISION_CONFLICT`) but **the frontend never sends `If-Match` and has no PATCH call at all** — repository search over `prototype/src/` returns zero matches. The protection is unreachable by users.
-
-Extend `InquiryUpdate` (currently only `subject` + `workflow_status`) to accept field-level edits to `extracted_fields` with `origin=HUMAN`, and add a minimal edit affordance in the existing Snapshot UI: edit a field, send `If-Match: <revision>`, handle 409 by showing the server value and offering reload/retry.
-
-**Minimal edit affordance only** — inline edit on existing Snapshot rows. No redesign, no new screens, no component library introduction.
-
-**Dependencies** A2 (merge must exist first, or human edits get overwritten), A3 (edits must be audited).
-
-**Files likely to change**
-`backend/app/domains/inquiry/schemas.py`, `backend/app/application/inquiry_service.py`, `backend/app/api/inquiries.py`; `prototype/src/api/inquiries.js` (add `update`), `prototype/src/App.jsx` (Snapshot inline edit + conflict UX), `prototype/src/styles.css`.
-
-**Database impact** None beyond A2/A3. Reuses `inquiries.revision`.
-
-**API impact**
-`PATCH /inquiries/{id}` accepts field-level updates; still requires `If-Match`; still 409 on stale revision; returns new revision (and audit event ID if A3 exposes it).
-
-**Tests**
-Backend: field edit sets `origin=HUMAN` and bumps revision; stale `If-Match` → 409 and value unchanged; missing `If-Match` → 428; edited field survives a later AI re-run (joins A2).
-Frontend: edit sends correct `If-Match`; 409 surfaces a recoverable conflict state, does not silently discard input; reload shows server value.
-
-**Acceptance criteria**
-- The roadmap criterion "创建→解析→修改→刷新后保留" (`DEVELOPMENT_ROADMAP.md:22`) is satisfiable through the UI.
-- A concurrent-edit conflict is visible and recoverable, never silent.
-- A human-edited field is still intact after re-running extraction.
-
----
-
-### A5 — File re-parse / retry + surface failed uploads *(P1)*
-
-**Scope**
-Two defects: (1) no re-parse endpoint — a `FAILED` `inquiry_files` row is terminal, so a transient `STORAGE_ERROR`/`PARSER_ERROR` requires re-upload, violating "失败可重试"; (2) failed imports persist with `inquiry_id = NULL` (`file_models.py:21`), so `GET /inquiries/{id}/files` can never return them — **failed uploads vanish once the import modal closes**.
-
-Add `POST /inquiry-files/{file_id}/reparse` that re-parses the stored blob (`storage_key`) and, on success, creates the inquiry and links the file. Add a route to list recent unlinked failed imports.
-
-Only files whose original blob was stored can be re-parsed. `FILE_TOO_LARGE` never stored a blob and must return a clear non-retryable error.
-
-**Dependencies** A1, A3 (re-parse is an auditable event).
-
-**Files likely to change**
-`backend/app/application/inquiry_file_import_service.py` (extract reusable parse-and-link path), `backend/app/api/inquiries.py` (or a new `api/inquiry_files.py`), `prototype/src/InquiryImport.jsx` (retry button on failed rows).
-
-**Database impact**
-No schema change. `inquiry_files.inquiry_id` transitions `NULL → <id>` on successful re-parse. Consider an index on `(parse_status, created_at)` for the unlinked list if it proves slow — measure first.
-
-**API impact**
-New: `POST /inquiry-files/{file_id}/reparse` → re-parsed item or structured error.
-New: `GET /inquiry-files?parse_status=FAILED&unlinked=true`.
-
-**Tests**
-- Re-parse of a stored failed file succeeds and links a new inquiry.
-- Re-parse without a stored blob returns a non-retryable error.
-- Re-parse of an already-successful file is rejected or idempotent (pick one, test it).
-- Failed unlinked imports are listable.
-- Re-parse emits an audit event.
-
-**Acceptance criteria**
-- A transient parse failure is recoverable without re-uploading.
-- No failed upload is permanently invisible.
-- Original blob and sha256 remain unchanged by re-parse.
-
----
-
-### A6 — One real end-to-end test *(P2)*
-
-**Scope**
-No test anywhere exercises browser → FastAPI → PostgreSQL. Backend tests use `TestClient`; frontend tests mock `fetch`.
-
-Add **one** end-to-end test covering the Stage 1 acceptance path: create inquiry → import file → run extraction (stubbed LLM) → edit a field → reload → verify persistence and that the human edit survived.
-
-Prefer the lightest harness that does the job. If a browser driver is needed, Playwright is the default choice — but it is a **dev-dependency decision requiring approval**, since `AGENTS.md:14` restricts new dependencies. If approval is withheld, implement as an HTTP-level integration test against a running backend plus the existing component tests; state the residual gap honestly.
-
-**Dependencies** A4 (editing must exist).
-
-**Files likely to change**
-New `tests/e2e/` (location depends on harness); CI workflow; possibly `prototype/package.json`.
-
-**Database impact** None (uses the test database).
-
-**API impact** None.
-
-**Tests** This is the test.
-
-**Acceptance criteria**
-- One test proves the real chain with a real database.
-- It fails if persistence, revision handling or edit protection regresses.
-- It runs in CI and does not call the real DeepSeek API.
-
----
-
-### Deliberately deferred from Workstream A
-
-| Item | Reason |
+| 阶段 | 状态 |
 |---|---|
-| Pagination (`next_cursor` always `null`) | Correctness issue in a published field, but harmless at demo scale. Backlog P2-2. |
-| Shared import limits (client/server constant drift) | Real drift risk, cosmetic today. Backlog P2-3. |
-| Evidence edit/delete, insight update | Known gap (`STAGE_0_GATE_REPORT.md:65`); off the Stage 1 critical path. |
-| `Idempotency-Key` (`API_DESIGN.md:8`) | Not implemented anywhere; no observed duplicate-write problem. Needs a decision, not silent implementation. |
-| TypeScript / Tailwind / shadcn migration | Explicitly out of scope — would be a large frontend redesign. |
+| 1 Inquiry Foundation | `VERIFIED` |
+| 2 Product & Customer Intelligence | `PARTIAL`（缺跨询盘视图、多产品匹配、同名候选） |
+| 3 Knowledge & Evidence | `VERIFIED` |
+| 4 Insight/Action/Communication | `PARTIAL`（Action `NOT_STARTED`） |
+| 5 Hardening | `NOT_STARTED`（无认证/租户、无全栈部署、无备份恢复） |
 
----
+## 2. Workstream — 阶段 4 收口
 
-## Workstream B — Zhihu S3 Technical Validation
+详见 `docs/STAGE_4_IMPLEMENTATION_PLAN.md`。摘要：
 
-**Status: BLOCKED. Zero engineering capacity allocated this sprint.**
+| 任务 | 优先级 | 状态 | 依赖 | 验收要点 |
+|---|---|---|---|---|
+| D2 Insight→Action lineage | P0 | `NOT_STARTED` | — | Action 必属 ≥1 个本询盘 Insight；跨询盘引用被拒 |
+| D3 Action 模型 + API | P0 | `NOT_STARTED` | D2 | 迁移 `0011`；状态 待确认/已确认/不采用/待复核；`If-Match`/审计；人工值不被 AI 覆盖 |
+| D4 Action 前端 | P1 | `DEMO_ONLY` | D3 | 替换 localStorage 勾选；组件测试；空/错/加载态 |
+| D5 审计查询 API | P2 | `NOT_STARTED` | E1 | 只读、分页、限本询盘、无敏感泄漏 |
+| D6 跨询盘产品缺口视图 | P1 | `NOT_STARTED` | 阶段2已有模型 | 只读聚合；不冒充趋势 |
 
-The standing decision is **NO-GO for LIVE** (`docs/ZHIHU_PROVIDER_DECISION.md`) and this sprint does not override it. No official S3 documentation, credential, schema, quota sheet or usage terms exists in the repository — verified by search (`ZHIHU_S3_POC_PLAN.md` §2). All nine technical determinations are therefore `BLOCKED`.
+## 3. Workstream — 阶段 5 启动
 
-### B1 — Obtain official S3 materials *(blocked, external dependency)*
+详见 `docs/STAGE_5_HARDENING_PLAN.md`。摘要：
 
-**Scope** Non-engineering. Obtain from the project owner: official S3 API documentation; a scoped non-production credential; written usage terms covering citation, snapshot retention, deletion and attribution.
+| 任务 | 优先级 | 状态 | 依赖 | 验收要点 |
+|---|---|---|---|---|
+| E1 认证/租户决策记录 | P0 | `BLOCKED` | 负责人 + 合规 | 文档含方案、推荐、迁移路径 |
+| E2 部署编排 | P0 | `NOT_STARTED` | E1 | 全栈可启动；非 root；机密不入仓 |
+| E3 备份与恢复演练 | P1 | `NOT_STARTED` | E2 | 有可复核演练记录 |
+| E4 日志脱敏 + 监控 | P1 | `NOT_STARTED` | E2 | 无敏感泄漏断言；Provider 离线可观测 |
+| E5 审计查询 API | P1 | `NOT_STARTED` | E1 | 同 D5 |
+| E6 前端工程化 | P2 | `PARTIAL` | — | 迁移或下调文档声明，二者必居其一 |
+| E7 DEMO 清单与能力声明 | P1 | `NOT_STARTED` | — | 每个 DEMO 面有位置与转 LIVE 条件 |
 
-**Dependencies** Project owner / legal. Nothing engineering can unblock.
+## 4. 明确不做
 
-**Files likely to change** None this sprint.
+知乎 LIVE；自动发信；Redis/Celery/LangGraph；Kubernetes/微服务；删除现有可运行代码；大规模重构；未批准的 Schema 变更。
 
-**Database impact** None.
+## 5. 验收汇总
 
-**API impact** None. `zhihu_live` stays `PLANNED`/disabled (`fixtures.py:122`) and out of `CAPTURE_PROVIDERS` (`api/evidence.py:35`).
-
-**Tests** None. Existing guards already prove `zhihu_live` cannot capture (`test_evidence_provenance.py:199`, `test_evidence_api.py:97`) — these must keep passing.
-
-**Acceptance criteria**
-- Materials received **or** explicitly recorded as unavailable.
-- No code written against an undocumented API.
-- `zhihu_live` remains disabled; no DEMO content is presented as live.
-
-### B2 — Staged POC *(conditional, not authorized)*
-Defined in `docs/ZHIHU_S3_POC_PLAN.md` §5 (Z0 documentation review → Z1 read-only probe → Z2 contract conformance → Z3 failure isolation → Z4 report + new decision). **Do not start any stage until B1 completes and a new decision record supersedes the NO-GO.**
-
----
-
-## Workstream C — Product Intelligence Preparation
-
-**Implementation is explicitly forbidden this sprint.** Preparation means **documents only** — no tables, no endpoints, no UI, no migrations.
-
-Current reality: Product Matching and Communication Studio are `DEMO_ONLY` — hardcoded seeds and `localStorage` (`App.jsx:10,36,38`), with no `products`, `product_matches`, `communications` or `communication_versions` tables.
-
-### C1 — Product Intelligence data-model proposal *(document only)*
-
-**Scope** Design-only proposal for product profiles and five-dimension matching (spec / MOQ / OEM-ODM / delivery / certification) with `MATCH|MISMATCH|UNKNOWN`, honouring `PRODUCT_DECISIONS_V1.0.md:24` (UNKNOWN never auto-promoted to MATCH) and human-value precedence. Must state how it reuses A2's `origin` pattern and A3's audit table rather than inventing parallel mechanisms.
-
-**Dependencies** A2, A3 (patterns must exist before being reused).
-
-**Files likely to change** New `docs/PRODUCT_INTELLIGENCE_DESIGN.md`. **No code, no migration.**
-
-**Database impact** **None this sprint** — proposed schema only, in the document.
-
-**API impact** **None this sprint** — proposed contracts only.
-
-**Tests** None (no code).
-
-**Acceptance criteria**
-- Document specifies tables, indexes, ownership and override rules.
-- No migration, model or endpoint is created.
-- Explicitly reuses the audit and `origin` mechanisms from A2/A3.
-- States clearly that implementation awaits separate approval.
-
-### C2 — DEMO-to-real transition map *(document only)*
-
-**Scope** For each `DEMO_ONLY` surface (Product Matching, Knowledge research, Communication Studio), record exactly what is simulated, where (`file:line`), what persistence it would need, and what must change in the UI's DEMO labelling when it becomes real. Protects against DEMO silently appearing LIVE during later work.
-
-**Dependencies** Audit (done).
-
-**Files likely to change** New `docs/DEMO_TRANSITION_MAP.md`. No code.
-
-**Database impact** None.
-
-**API impact** None.
-
-**Tests** None.
-
-**Acceptance criteria**
-- Every DEMO surface is listed with precise code locations.
-- Each entry states the exact condition under which its DEMO label may be removed.
-- No DEMO labelling is removed in this sprint.
-
----
-
-## Verification Summary
-
-At sprint end, these must hold:
-
-| # | Check |
+| # | 检查 |
 |---|---|
-| 1 | `REQUIRE_TEST_DB=1` with a database: **100 passed, 0 skipped**. Without: suite **fails**, does not pass. |
-| 2 | A test fails if `merge_extraction` is bypassed — human-edit protection is falsifiable. |
-| 3 | Every inquiry mutation produces an append-only audit row with before/after. |
-| 4 | A field edited in the UI sends `If-Match`, survives AI re-run, and conflicts surface recoverably. |
-| 5 | A transient import failure is retryable without re-upload; failed uploads are never invisible. |
-| 6 | One test proves browser/HTTP → FastAPI → PostgreSQL with a real database. |
-| 7 | `zhihu_live` still `PLANNED`/disabled; no Zhihu LIVE code; no DEMO presented as LIVE. |
-| 8 | No Product Intelligence tables, endpoints or UI exist. |
-| 9 | No Redis, Celery, LangGraph, microservice or state-management framework added. |
-| 10 | No working code deleted; no large refactor; no frontend redesign. |
-| 11 | `README.md` test claims match reproducible reality. |
+| 1 | `REQUIRE_TEST_DB=1 pytest` 在已迁移库上 0 skipped，新增用例全绿 |
+| 2 | Action 全生命周期可追溯、有审计、并发冲突可恢复 |
+| 3 | 既有 240 后端用例与原型 34/9/4 不回归 |
+| 4 | E1 决策文档获批，`actor_id` 来源明确 |
+| 5 | DEMO 清单覆盖全部 DEMO 面，无标签误删 |
+| 6 | 无密钥入库；日志/审计无敏感泄漏 |
 
----
+## 6. 风险
 
-## Risks
-
-| Risk | Mitigation |
+| 风险 | 缓解 |
 |---|---|
-| A1 exposes failures currently hidden behind skips | That is the point. Budget time to fix what surfaces before A2. |
-| A2's V2→flat projection grows into a refactor | Hard-bound: add a projection, keep `merge_extraction` and its tests unchanged. If it cannot be done additively, stop and re-scope. |
-| A4 UI edit expands into redesign | Inline edit on existing Snapshot rows only. No new screens, no component library. |
-| A6 needs a new dev dependency | Requires explicit approval (`AGENTS.md:14`). If withheld, deliver HTTP-level integration and state the residual gap. |
-| Workstream B pressure to "just try an endpoint" | Forbidden by `ZHIHU_PROVIDER_DECISION.md:41`. B stays blocked until materials arrive. |
-| C drifting into implementation | C deliverables are `.md` files only. Any migration or endpoint in C is a scope breach. |
+| Action 状态机与 Spec G 节理解偏差 | 实施前以 Spec 为准逐条对齐；偏差写入文档 |
+| E1 决策迟迟未定，阻塞阶段 5 | 本 Sprint 先交付决策文档，不写代码 |
+| D4 前端改动扩散成重设计 | 只替换 Actions 面板数据源，不新增页面 |
+| 未批准的 Schema 扩展 | `action_object` 一列的扩展单独记录并审批 |
+| 交付后仍有认证缺口 | 明确标注「不得暴露公网」，列入阶段 5 |
 
----
+## 7. 审批请求
 
-## Approval Requested
-
-This plan is **not** authorization to code. Requested decisions:
-
-1. Approve Workstream A scope and the A1 → A2/A3 → A4 → A5 → A6 ordering.
-2. Confirm Workstream B stays blocked, and assign an owner for obtaining the S3 materials.
-3. Confirm Workstream C is documents-only this sprint.
-4. Decide on the A6 end-to-end harness dependency (Playwright vs. HTTP-level integration).
-5. Confirm correcting the `README.md` / `STAGE_0_GATE_REPORT.md` test-count claims (A1) is in scope.
+1. 批准 D2 → D3 → D4 顺序与 D5/D6 优先级。
+2. 批准 E1 先行的决策工作，并指定负责人。
+3. 确认 Action 状态机枚举（Spec G.5）。
+4. 确认 `action_object` 列扩展。
+5. 确认本 Sprint 不含阶段 5 的部署实施（仅决策与清单）。
