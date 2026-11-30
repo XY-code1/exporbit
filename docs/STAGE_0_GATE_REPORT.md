@@ -79,3 +79,17 @@
 | 原型测试 | `test:sites` 4 passed；`test:extractions` 9 passed；`test:ui` 17 passed |
 
 阶段 0 的闸门结论不受影响；上述差异来自阶段 1 的增量能力。
+
+## 8. 测试口径更正（任务 A1）
+
+第 3 节与第 7 节的「100 passed」只在本机 PostgreSQL 可用时成立。代码审计发现：`backend/tests/conftest.py` 的 `requires_db` 在数据库不可达时**静默跳过**，无数据库环境下实际为 62 passed / 38 skipped，退出码仍为 0。即 CI 可能在持久化、revision/409、文件导入与抽取 API 完全未验证的情况下报告成功。
+
+任务 A1 的处理：
+
+- 新增严格模式 `REQUIRE_TEST_DB=1`：数据库不可达或迁移未应用时**直接报错退出**，不再跳过。
+- 严格模式额外校验迁移链创建的全部表（至 `0007` 共 13 张），半迁移的库不被接受；`TRUNCATE` 清单由同一常量派生，避免与迁移脱节。
+- 宽松模式保留为本地默认，但在终端摘要中显式打印「database coverage not verified」告警。
+- 新增 `.github/workflows/ci.yml`，以 `postgres:16-alpine` service 按严格模式运行，并在出现任何 skipped 时失败。
+- 新增 `backend/tests/test_database_gate.py` 验证闸门自身，含子进程验证严格模式确实失败，以及 `REQUIRED_TABLES` 与迁移文件的一致性校验。
+
+实测基线：严格模式 + 迁移至 `0007` 的测试库为 **162 passed / 0 skipped**。该口径已在本机 compose 环境核验；CI 首次运行仍需确认 runner 环境一致。

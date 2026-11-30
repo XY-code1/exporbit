@@ -2,10 +2,12 @@ import hashlib
 import time
 from uuid import UUID
 
+from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.domains.extraction.models import InquiryExtractionRecord
+from app.domains.extraction.projection import apply_extraction_to_fields
 from app.domains.extraction.repository import InquiryExtractionRepository
 from app.domains.extraction.v2_prompt import EXTRACTION_V2_PROMPT
 from app.domains.extraction.v2_schemas import ExtractionResponse, StructuredInquiryExtraction
@@ -115,6 +117,15 @@ class InquiryExtractionService:
             status="SUCCESS" if data else "FAILED", provider_code="deepseek",
             model=model, error_code=error_code,
         ))
+        if data is not None:
+            # 成功抽取才更新询盘的字段视图；失败时保留既有事实与人工编辑
+            # （docs/PROVIDER_DESIGN.md:31）。人工拥有的字段不被覆盖，
+            # 原文与 revision 不受抽取影响。
+            merged, changed = apply_extraction_to_fields(inquiry.extracted_fields, data)
+            if changed:
+                inquiry.extracted_fields = merged
+                # JSONB 属性被整体替换时需显式标记，避免 ORM 漏掉脏检查。
+                flag_modified(inquiry, "extracted_fields")
         self.session.commit()
         self.session.refresh(record)
         return self._serialize(record)

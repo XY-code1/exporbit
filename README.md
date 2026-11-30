@@ -499,10 +499,26 @@ This diagram represents the intended architecture. Actual implementation status 
 | Evidence Provenance | PASS | `outputs/POC_05_VALIDATION_REPORT.md` |
 | 知乎 LIVE 获取 | NO-GO，保留 DEMO + 手工导入 | `docs/ZHIHU_PROVIDER_DECISION.md` |
 
-- 迁移链：`0001 → 0002 → 0003 → 0004 → 0005`，head `20261118_0005`；dev 与 test 库均已验证（0005 为阶段 1 的 `inquiry_files`）。
-- 后端全量测试：100 passed。
+- 迁移链：`0001 → … → 0007`，head `20261130_0007`；dev 与 test 库均已验证。
+- 后端全量测试：**需数据库**。`REQUIRE_TEST_DB=1` + 已迁移的 PostgreSQL 为 **162 passed / 0 skipped**（本机 compose + `0001→0007` 实测）；无数据库时严格模式直接失败，宽松模式下依赖数据库的用例跳过并打印未验证告警。详见下方「运行测试」与 `docs/CURRENT_IMPLEMENTATION_STATUS.md`。
 - 原型前端：`npm run build`、`npm run test:sites`（4）、`npm run test:extractions`（9）、`npm run test:ui`（17）均通过。
 - 完整收口记录：`docs/STAGE_0_GATE_REPORT.md`。
+
+### 运行测试
+
+CI（`.github/workflows/ci.yml`）以严格模式运行后端测试：数据库不可达或未迁移时**直接失败**，不会把跳过当成通过。
+
+```bash
+# 严格模式（CI 口径）：需要可用且已迁移的测试库
+docker compose up -d postgres
+cd backend && alembic upgrade head
+REQUIRE_TEST_DB=1 pytest            # 数据库不可用则报错退出
+
+# 宽松模式（本地便利）：无数据库时跳过依赖数据库的用例，并显式告警
+cd backend && pytest
+```
+
+跳过的用例覆盖持久化、revision/409、文件导入与抽取 API；宽松模式的「通过」不代表这些行为已被验证。
 
 已完成：
 
@@ -519,11 +535,16 @@ This diagram represents the intended architecture. Actual implementation status 
 - PDF/图片/EML 解析与页级溯源
 - Evidence provenance、快照哈希与 Provider 故障隔离
 - Evidence/Insight API（手工与 DEMO 证据采集、证据列表/详情、洞察创建与溯源查询）
+- AI 抽取结果写入 `extracted_fields`，人工字段按 `origin` 保护不被覆盖（A2）
+- CI 严格测试口径：数据库缺失或未迁移时失败，不再静默跳过（A1）
 
 正在推进：
 
 - 阶段 1：Inquiry 列表/创建、文件元数据、解析运行与 Snapshot 从原型固定数据迁移到 API
-- 人工编辑保护、revision/409 与基础审计
+- 基础审计（`audit_logs` 建表与写入，A3）
+- 字段级人工编辑接口 + 前端 `If-Match` 接入（A4）
+
+> 阶段 1 尚未收口。A1（测试口径）与 A2（抽取结果写入与人工字段保护）已完成；仍缺 `audit_logs`，且字段级人工编辑接口与前端 `If-Match` 调用尚未实现——因此人工字段目前只能由程序写入，尚无 UI 入口。详见 `docs/CURRENT_IMPLEMENTATION_STATUS.md` 与 `docs/NEXT_SPRINT_PLAN.md`。
 
 尚未完成：
 
@@ -555,7 +576,10 @@ docs/
 ├── POC_VALIDATION_PLAN.md
 ├── STAGE_0_GATE_REPORT.md
 ├── ZHIHU_PROVIDER_DECISION.md
-└── DEVELOPMENT_ROADMAP.md
+├── DEVELOPMENT_ROADMAP.md
+├── CURRENT_IMPLEMENTATION_STATUS.md
+├── NEXT_SPRINT_PLAN.md
+└── ZHIHU_S3_POC_PLAN.md
 ```
 
 以上是目标文档体系。实际文件以仓库现状为准，不得虚构已经存在的文档。

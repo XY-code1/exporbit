@@ -50,15 +50,117 @@ def test_timeout_and_unavailable_are_classified_and_persisted(client):
         assert response.json()["error_code"] == code.value
 
 
-def test_human_owned_inquiry_fields_are_not_overwritten(client):
+def test_successful_extraction_populates_inquiry_field_view(client):
+    inquiry = create_inquiry(client)
+    assert inquiry["extracted_fields"] == {}
+    client.app.dependency_overrides[get_llm_provider] = override(FakeProvider())
+
+    client.post(f'/api/v1/inquiries/{inquiry["id"]}/extract')
+
+    detail = client.get(f'/api/v1/inquiries/{inquiry["id"]}').json()
+    fields = detail["extracted_fields"]
+    # 抽取成功后字段视图不再为空（A2 之前永久是 {}）。
+    assert fields, "extracted_fields must be populated after a successful extraction"
+    assert set(fields) == {
+        "customer_need", "quantity", "target_market",
+        "customization_needs", "delivery_timeline", "price_terms",
+    }
+    assert fields["customer_need"]["value"] == "ANC earbuds"
+    assert fields["quantity"]["value"] == "1000 units"
+    assert fields["target_market"]["value"] == "Germany"
+    # AI 写入的字段归 AI 所有，否则重跑会被自己锁死。
+    assert all(field["origin"] == "AI" for field in fields.values())
+    # 原文与 revision 不受抽取影响。
+    assert detail["raw_text"] == inquiry["raw_text"]
+    assert detail["revision"] == inquiry["revision"]
+
+
+def test_failed_extraction_does_not_touch_the_field_view(client):
+    inquiry = create_inquiry(client)
+    client.app.dependency_overrides[get_llm_provider] = override(FakeProvider())
+    client.post(f'/api/v1/inquiries/{inquiry["id"]}/extract')
+    before = client.get(f'/api/v1/inquiries/{inquiry["id"]}').json()["extracted_fields"]
+    assert before
+
+    client.app.dependency_overrides[get_llm_provider] = override(
+        FakeProvider(ProviderError(ProviderErrorCode.UNAVAILABLE, "unavailable", retryable=True))
+    )
+    failed = client.post(f'/api/v1/inquiries/{inquiry["id"]}/extract')
+
+    assert failed.json()["extraction_status"] == "FAILED"
+    after = client.get(f'/api/v1/inquiries/{inquiry["id"]}').json()["extracted_fields"]
+    # 失败不得清空或降级既有事实（docs/PROVIDER_DESIGN.md:31）。
+    assert after == before
+
+
+def test_human_edited_field_is_never_overwritten_by_reextraction(client):
+    """人工编辑保护必须在真实抽取路径上成立。
+
+    若归并被绕过，本用例失败——这是 A2 可证伪性的核心。
+    """
+    from uuid import UUID
+    from sqlalchemy import update
+    from app.domains.inquiry.models import Inquiry
+    from tests.conftest import TestingSession
+
+    inquiry = create_inquiry(client)
+    client.app.dependency_overrides[get_llm_provider] = override(FakeProvider())
+    client.post(f'/api/v1/inquiries/{inquiry["id"]}/extract')
+
+    # 模拟人工确认：origin=HUMAN 的值与 AI 提案不同。
+    human_fields = client.get(f'/api/v1/inquiries/{inquiry["id"]}').json()["extracted_fields"]
+    human_fields["quantity"] = {
+        "value": "800 套", "status": "CONFIRMED", "origin": "HUMAN", "evidence": "电话核实",
+    }
+    with TestingSession() as session:
+        session.execute(
+            update(Inquiry).where(Inquiry.id == UUID(inquiry["id"])).values(extracted_fields=human_fields)
+        )
+        session.commit()
+
+    for _ in range(3):
+        client.post(f'/api/v1/inquiries/{inquiry["id"]}/extract')
+
+    final = client.get(f'/api/v1/inquiries/{inquiry["id"]}').json()["extracted_fields"]
+    assert final["quantity"]["value"] == "800 套"
+    assert final["quantity"]["origin"] == "HUMAN"
+    # 同时确认 AI 拥有的字段仍在正常刷新，保护不是"全部冻结"。
+    assert final["target_market"]["value"] == "Germany"
+    assert final["target_market"]["origin"] == "AI"
+
+
+def test_extraction_preserves_unknown_persisted_keys(client):
+    from uuid import UUID
+    from sqlalchemy import update
+    from app.domains.inquiry.models import Inquiry
+    from tests.conftest import TestingSession
+
+    inquiry = create_inquiry(client)
+    with TestingSession() as session:
+        session.execute(
+            update(Inquiry).where(Inquiry.id == UUID(inquiry["id"])).values(
+                extracted_fields={"custom_note": "人工备注"}
+            )
+        )
+        session.commit()
+
+    client.app.dependency_overrides[get_llm_provider] = override(FakeProvider())
+    client.post(f'/api/v1/inquiries/{inquiry["id"]}/extract')
+
+    fields = client.get(f'/api/v1/inquiries/{inquiry["id"]}').json()["extracted_fields"]
+    assert fields["custom_note"] == "人工备注"
+    assert fields["customer_need"]["value"] == "ANC earbuds"
+
+
+def test_extraction_does_not_change_subject_or_revision(client):
     inquiry = create_inquiry(client)
     before = client.get(f'/api/v1/inquiries/{inquiry["id"]}').json()
     client.app.dependency_overrides[get_llm_provider] = override(FakeProvider())
     client.post(f'/api/v1/inquiries/{inquiry["id"]}/extract')
     after = client.get(f'/api/v1/inquiries/{inquiry["id"]}').json()
     assert after["subject"] == before["subject"]
-    assert after["extracted_fields"] == before["extracted_fields"]
     assert after["revision"] == before["revision"]
+    assert after["raw_text"] == before["raw_text"]
 
 
 def test_latest_and_history_are_empty_before_first_extraction(client):
