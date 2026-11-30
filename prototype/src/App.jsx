@@ -6,6 +6,12 @@ import {useProductMatches} from './useProductMatches'
 import {useCommunication} from './useCommunication'
 import {useStored} from './useStored'
 import {InquiryImportModal} from './InquiryImport'
+import {FieldEditor, FIELD_LABELS} from './FieldEditor'
+import {useInquirySnapshot} from './useInquirySnapshot'
+import {CustomerIntelligence} from './CustomerIntelligence'
+import {useCustomerProfile} from './useCustomerProfile'
+import {useResearch} from './useResearch'
+import {ResearchPanel} from './ResearchPanel'
 import {ProductMatching} from './ProductMatching'
 import {Knowledge} from './Knowledge'
 import {Reply} from './Reply'
@@ -79,7 +85,7 @@ function WorkHead({tab, setTab, current}) {
       <div className="ai"><ShieldCheck/> POC-02 <span>DeepSeek 结构化提取已启用</span></div>
     </div>
     <nav className="tabs">
-      {[['snapshot', '业务概览'], ['match', '产品匹配'], ['knowledge', '知识研究'], ['reply', '商务回复']].map(x =>
+      {[['snapshot', '业务概览'], ['customer', '客户情报'], ['match', '产品匹配'], ['knowledge', '知识研究'], ['reply', '商务回复']].map(x =>
         <button className={tab === x[0] ? 'active' : ''} onClick={() => setTab(x[0])} key={x[0]}>{x[1]}</button>)}
     </nav>
   </>
@@ -93,7 +99,7 @@ function Block({title, extra}) {
   return <div className="block"><h3>{title}</h3>{extra}</div>
 }
 
-function Snapshot({current, extraction, extractionLoading, extracting, extractError, onExtract, onReload, isHistorical = false}) {
+function Snapshot({current, extraction, extractionLoading, extracting, extractError, onExtract, onReload, isHistorical = false, snapshot, onFieldSaved}) {
   const statusTone = s => s === 'CONFIRMED' ? 'green' : s === 'INFERRED' ? 'blue' : 'amber'
   const data = extraction?.structured_data
   const rows = data ? [
@@ -114,6 +120,23 @@ function Snapshot({current, extraction, extractionLoading, extracting, extractEr
     </Title>
     <div className="summary"><EnvelopeSimple/><div><b>原始询盘（保持不变）</b><p>{current[5]}</p></div></div>
     {extractError && <div className="formerror" role="alert"><Warning/>{extractError}<button className="textbutton" onClick={onReload}>重新读取</button></div>}
+    {snapshot && <>
+      <Block title="业务字段（可人工确认）" extra={<small>人工修改优先于 AI，重跑不会覆盖</small>}/>
+      <div className="facts editable">{snapshot.fields.map(field => <div key={field.name}>
+        <b>{FIELD_LABELS[field.name] || field.name}</b>
+        <span>{field.value ?? '—'}</span>
+        <Pill t={field.status === 'CONFIRMED' ? 'green' : field.status === 'INFERRED' ? 'blue' : 'amber'}>{field.status}</Pill>
+        {field.origin && <Pill t={field.origin === 'HUMAN' ? 'green' : 'gray'}>{field.origin}</Pill>}
+        <FieldEditor
+          inquiryId={snapshot.inquiry_id}
+          name={field.name}
+          field={field}
+          revision={snapshot.revision}
+          onSaved={onFieldSaved}
+          onRefresh={onFieldSaved}
+        />
+      </div>)}</div>
+    </>}
     {data ? <>
       <div className="notice"><ShieldCheck/><b>{isHistorical ? '历史 AI 提取' : '真实 AI 提取'}</b><Pill t="blue">{extraction.provider} · {extraction.model}</Pill><span>提取记录 {extraction.extraction_id}</span></div>
       <div className="facts">{rows.map(([label, field]) => <div key={label}><b>{label}</b><span>{field.value ?? '—'}</span><Pill t={statusTone(field.status)}>{field.status}</Pill></div>)}</div>
@@ -189,6 +212,9 @@ export function App() {
   const [questions, setQuestions] = useStored('tp_questions', DEFAULT_QUESTIONS)
   const [zhihuEnabled, setZhihuEnabled] = useStored('tp_zhihu_enabled', true)
   const extractionState = useInquiryExtractions(active)
+  const snapshotState = useInquirySnapshot(active)
+  const customerState = useCustomerProfile(active)
+  const researchState = useResearch(active)
   const evidenceState = useInquiryEvidence(active)
   const matchState = useProductMatches(active)
   const communicationState = useCommunication(active)
@@ -250,7 +276,11 @@ export function App() {
   const runExtraction = async () => {
     setSelectedExtractionId(null)
     const result = await extractionState.extract()
-    if (result?.extraction_status === 'SUCCESS') pop('AI 结构化提取已保存')
+    if (result?.extraction_status === 'SUCCESS') {
+      pop('AI 结构化提取已保存')
+      // 抽取会更新字段视图（人工字段除外），需重新读取聚合结果。
+      await snapshotState.reload()
+    }
   }
   const current = inquiries.find(x => x[4] === active) || inquiries[0] || ['暂无询盘', '请先创建询盘', '新询盘', -1, null, '', '', '']
   const pop = message => {
@@ -270,13 +300,22 @@ export function App() {
             : tab === 'snapshot'
               ? <>
                 {isHistorical && <div className="notice">正在查看历史记录，未修改最新结果。<button className="textbutton" onClick={() => setSelectedExtractionId(null)}>返回最新记录</button></div>}
-                <Snapshot current={current} extraction={displayExtraction} isHistorical={isHistorical} extractionLoading={extractionState.loading} extracting={extractionState.extracting} extractError={extractionState.error} onExtract={runExtraction} onReload={extractionState.reload}/>
+                <Snapshot current={current} extraction={displayExtraction} isHistorical={isHistorical} extractionLoading={extractionState.loading} extracting={extractionState.extracting} extractError={extractionState.error} onExtract={runExtraction} onReload={extractionState.reload} snapshot={snapshotState.snapshot} onFieldSaved={snapshotState.reload}/>
                 <ExtractionHistory items={extractionState.history} selectedId={displayExtraction?.extraction_id} onSelect={setSelectedExtractionId}/>
               </>
-              : tab === 'match'
-                ? <ProductMatching state={matchState} toast={pop}/>
-                : tab === 'knowledge'
-                  ? <Knowledge state={evidenceState} questions={questions} setQuestions={setQuestions} toast={pop} onOpenDrawer={() => setDrawer(true)} zhihuEnabled={zhihuEnabled} setZhihuEnabled={setZhihuEnabled}/>
+              : tab === 'customer'
+                ? <CustomerIntelligence
+                    profile={customerState.profile}
+                    loading={customerState.loading}
+                    investigating={customerState.investigating}
+                    error={customerState.error}
+                    onInvestigate={customerState.investigate}
+                    onReload={customerState.reload}
+                  />
+                : tab === 'match'
+                  ? <ProductMatching state={matchState} toast={pop}/>
+                  : tab === 'knowledge'
+                  ? <Knowledge state={evidenceState} researchState={researchState} questions={questions} setQuestions={setQuestions} toast={pop} onOpenDrawer={() => setDrawer(true)} zhihuEnabled={zhihuEnabled} setZhihuEnabled={setZhihuEnabled}/>
                   : <Reply state={communicationState} evidence={evidenceState.evidence} insights={evidenceState.insights} toast={pop}/>}
       </main>
       <Actions setTab={setTab} drawer={() => setDrawer(true)} evidenceCount={evidenceState.evidence.length} current={current}/>

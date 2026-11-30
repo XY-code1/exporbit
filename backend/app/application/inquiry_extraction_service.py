@@ -6,6 +6,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.domains.audit import AI_ACTOR, AuditRecorder
 from app.domains.extraction.models import InquiryExtractionRecord
 from app.domains.extraction.projection import apply_extraction_to_fields
 from app.domains.extraction.repository import InquiryExtractionRepository
@@ -18,9 +19,11 @@ from app.providers.contracts import LLMProvider, Message, MessageRole, ProviderE
 
 
 class InquiryExtractionService:
-    def __init__(self, session: Session, provider: LLMProvider | None = None):
+    def __init__(self, session: Session, provider: LLMProvider | None = None, request_id: str | None = None):
         self.session = session
         self.provider = provider
+        self.request_id = request_id
+        self.audit = AuditRecorder(session)
         self.inquiries = InquiryRepository(session)
         self.extractions = InquiryExtractionRepository(session)
         self.runs = LLMRunRepository(session)
@@ -123,9 +126,22 @@ class InquiryExtractionService:
             # 原文与 revision 不受抽取影响。
             merged, changed = apply_extraction_to_fields(inquiry.extracted_fields, data)
             if changed:
+                before_fields = dict(inquiry.extracted_fields or {})
                 inquiry.extracted_fields = merged
                 # JSONB 属性被整体替换时需显式标记，避免 ORM 漏掉脏检查。
                 flag_modified(inquiry, "extracted_fields")
+                # 审计归 AI：与人工修改区分开，便于回答"谁改的"。
+                self.audit.record(
+                    action="EXTRACTION_APPLIED",
+                    entity_type="inquiry",
+                    entity_id=inquiry.id,
+                    inquiry_id=inquiry.id,
+                    actor_id=AI_ACTOR,
+                    actor_type="AI",
+                    before={"extracted_fields": before_fields},
+                    after={"extracted_fields": merged, "extraction_id": str(record.id)},
+                    request_id=self.request_id,
+                )
         self.session.commit()
         self.session.refresh(record)
         return self._serialize(record)

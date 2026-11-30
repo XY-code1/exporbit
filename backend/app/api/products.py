@@ -60,6 +60,19 @@ def update_inquiry_product_match(
     return ProductService(session).update_match(inquiry_id, match_id, payload, int(if_match))
 
 
+@router.post(
+    "/inquiries/{inquiry_id}/product-matches/{match_id}/reevaluate",
+    response_model=ProductMatchRead,
+)
+def reevaluate_inquiry_product_match(
+    inquiry_id: UUID,
+    match_id: UUID,
+    session: Session = Depends(get_session),
+):
+    """用最新一次成功抽取重算 AI 维度；人工确认的维度保持不变。"""
+    return ProductService(session).reevaluate_match(inquiry_id, match_id)
+
+
 @router.delete("/inquiries/{inquiry_id}/product-matches/{match_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_inquiry_product_match(inquiry_id: UUID, match_id: UUID, session: Session = Depends(get_session)):
     ProductService(session).delete_match(inquiry_id, match_id)

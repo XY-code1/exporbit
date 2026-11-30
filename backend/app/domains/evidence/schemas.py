@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 ProviderModeValue = Literal["LIVE", "MANUAL", "DEMO", "PLANNED"]
 SourceCategoryValue = Literal["CUSTOMER_INQUIRY", "ENTERPRISE", "ZHIHU", "OFFICIAL", "OVERSEAS"]
@@ -120,6 +120,40 @@ class InsightRead(BaseModel):
 
 class InsightList(BaseModel):
     items: list[InsightRead]
+
+
+class EvidenceUpdate(BaseModel):
+    """Metadata only. `captured_text` / `content_hash` are immutable proof."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    credibility_status: InformationStatus | None = None
+    usage_note: str | None = Field(default=None, max_length=500)
+    availability_status: Literal["AVAILABLE", "UNAVAILABLE"] | None = None
+
+    @model_validator(mode="after")
+    def require_one_change(self):
+        if all(
+            value is None
+            for value in (self.title, self.credibility_status, self.usage_note, self.availability_status)
+        ):
+            raise ValueError("at least one field must be provided")
+        return self
+
+
+class InsightUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    statement: str | None = Field(default=None, min_length=1, max_length=5_000)
+    status: InformationStatus | None = None
+    evidence_links: list[InsightEvidenceLinkInput] | None = Field(default=None, min_length=1, max_length=50)
+
+    @model_validator(mode="after")
+    def require_one_change(self):
+        if self.statement is None and self.status is None and self.evidence_links is None:
+            raise ValueError("at least one field must be provided")
+        return self
 
 
 class EvidenceProvenanceRead(BaseModel):

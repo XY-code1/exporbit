@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.domains.audit import AuditRecorder
 from app.domains.evidence.models import Evidence, Insight, InsightEvidence, SourceProvider
 from app.domains.inquiry.models import Inquiry
 from app.providers.knowledge.contracts import (
@@ -78,6 +79,7 @@ def content_hash(text: str) -> str:
 class EvidenceService:
     def __init__(self, session: Session):
         self.session = session
+        self.audit = AuditRecorder(session)
 
     # -- providers ---------------------------------------------------------
 
@@ -269,6 +271,89 @@ class EvidenceService:
         self.session.commit()
         return evidence
 
+    def update_evidence(
+        self,
+        evidence_id: UUID,
+        *,
+        title: str | None = None,
+        credibility_status: str | None = None,
+        usage_note: str | None = None,
+        availability_status: str | None = None,
+    ) -> Evidence:
+        """Edit evidence metadata. The snapshot itself is never rewritten.
+
+        `captured_text` and `content_hash` are intentionally immutable: they are
+        the proof of what the source actually said. Changing them would make
+        `snapshot_verified` meaningless. Re-capture instead.
+        """
+        evidence = self.get_evidence(evidence_id)
+        before = {
+            "title": evidence.title,
+            "credibility_status": evidence.credibility_status,
+            "usage_note": evidence.usage_note,
+            "availability_status": evidence.availability_status,
+        }
+        if title is not None:
+            evidence.title = title.strip()[:300]
+        if credibility_status is not None:
+            if credibility_status not in INSIGHT_STATUSES:
+                raise AppError("EVIDENCE_STATUS_INVALID", "Unsupported credibility status", 400)
+            evidence.credibility_status = credibility_status
+        if usage_note is not None:
+            evidence.usage_note = usage_note[:500]
+        if availability_status is not None:
+            if availability_status not in {"AVAILABLE", "UNAVAILABLE"}:
+                raise AppError("EVIDENCE_AVAILABILITY_INVALID", "Unsupported availability status", 400)
+            evidence.availability_status = availability_status
+
+        after = {
+            "title": evidence.title,
+            "credibility_status": evidence.credibility_status,
+            "usage_note": evidence.usage_note,
+            "availability_status": evidence.availability_status,
+        }
+        self.audit.record(
+            action="EVIDENCE_UPDATED",
+            entity_type="evidence",
+            entity_id=evidence.id,
+            inquiry_id=evidence.inquiry_id,
+            before=before,
+            after=after,
+        )
+        self.session.commit()
+        return evidence
+
+    def delete_evidence(self, evidence_id: UUID) -> None:
+        """Delete evidence that no insight depends on.
+
+        `insight_evidence` uses ON DELETE RESTRICT, so deleting referenced
+        evidence would either fail or silently destroy a provenance chain.
+        Refuse explicitly instead, and tell the caller which insights block it.
+        """
+        evidence = self.get_evidence(evidence_id)
+        blocking = [insight.id for insight, _ in self.evidence_insights(evidence_id)]
+        if blocking:
+            raise AppError(
+                "EVIDENCE_IN_USE",
+                "Evidence is referenced by an insight and cannot be deleted",
+                409,
+                {"evidence_id": str(evidence_id), "insight_ids": [str(i) for i in blocking]},
+            )
+        self.audit.record(
+            action="EVIDENCE_DELETED",
+            entity_type="evidence",
+            entity_id=evidence.id,
+            inquiry_id=evidence.inquiry_id,
+            before={
+                "title": evidence.title,
+                "content_hash": evidence.content_hash,
+                "source_category": evidence.source_category,
+                "provider_mode": evidence.provider_mode,
+            },
+        )
+        self.session.delete(evidence)
+        self.session.commit()
+
     def snapshot_verified(self, evidence: Evidence) -> bool:
         return content_hash(evidence.captured_text) == evidence.content_hash
 
@@ -314,6 +399,94 @@ class EvidenceService:
         self.session.flush()
         for evidence_id, support_type in evidence_links:
             self.session.add(InsightEvidence(insight_id=insight.id, evidence_id=evidence_id, support_type=support_type))
+        self.session.commit()
+        return insight
+
+    def update_insight(
+        self,
+        insight_id: UUID,
+        *,
+        statement: str | None = None,
+        status: str | None = None,
+        evidence_links: list[tuple[UUID, str]] | None = None,
+        expected_revision: int | None = None,
+    ) -> Insight:
+        """Update an insight in place; `revision` guards concurrent edits.
+
+        Unlike communication versions, an insight is a current belief rather
+        than a published artifact, so editing it is legitimate — but the
+        revision must still advance and the change must be auditable.
+        """
+        insight = self.session.get(Insight, insight_id)
+        if insight is None:
+            raise AppError("INSIGHT_NOT_FOUND", "Insight not found", 404, {"insight_id": str(insight_id)})
+        if expected_revision is not None and insight.revision != expected_revision:
+            raise AppError(
+                "REVISION_CONFLICT",
+                "Insight was modified by another request",
+                409,
+                {"expected_revision": expected_revision, "current_revision": insight.revision},
+            )
+
+        before: dict = {}
+        after: dict = {}
+
+        if statement is not None:
+            text = statement.strip()
+            if not text:
+                raise AppError("INSIGHT_EMPTY", "Insight statement is empty", 400)
+            before["statement"] = insight.statement
+            insight.statement = text
+            after["statement"] = insight.statement
+
+        if status is not None:
+            if status not in INSIGHT_STATUSES:
+                raise AppError("INSIGHT_STATUS_INVALID", "Unsupported insight status", 400)
+            before["status"] = insight.status
+            insight.status = status
+            after["status"] = insight.status
+
+        if evidence_links is not None:
+            if not evidence_links:
+                raise AppError("EVIDENCE_REQUIRED", "An insight requires at least one evidence link", 400)
+            evidence_ids = [evidence_id for evidence_id, _ in evidence_links]
+            if len(set(evidence_ids)) != len(evidence_ids):
+                raise AppError("DUPLICATE_EVIDENCE_LINK", "Evidence is linked more than once", 400)
+            for _, support_type in evidence_links:
+                if support_type not in SUPPORT_TYPES:
+                    raise AppError("SUPPORT_TYPE_INVALID", "Unsupported support type", 400)
+            rows = {row.id: row for row in self.session.scalars(select(Evidence).where(Evidence.id.in_(evidence_ids)))}
+            missing = [str(e) for e in evidence_ids if e not in rows]
+            if missing:
+                raise AppError("EVIDENCE_NOT_FOUND", "Linked evidence does not exist", 404, {"missing": missing})
+            foreign = [str(row.id) for row in rows.values() if row.inquiry_id != insight.inquiry_id]
+            if foreign:
+                raise AppError("EVIDENCE_INQUIRY_MISMATCH", "Evidence belongs to a different inquiry", 400)
+
+            before["evidence_links"] = [
+                {"evidence_id": str(eid), "support_type": st} for eid, st in self.insight_links([insight.id])[insight.id]
+            ]
+            self.session.execute(
+                InsightEvidence.__table__.delete().where(InsightEvidence.insight_id == insight.id)
+            )
+            for evidence_id, support_type in evidence_links:
+                self.session.add(
+                    InsightEvidence(insight_id=insight.id, evidence_id=evidence_id, support_type=support_type)
+                )
+            after["evidence_links"] = [
+                {"evidence_id": str(eid), "support_type": st} for eid, st in evidence_links
+            ]
+
+        insight.revision += 1
+        self.session.flush()
+        self.audit.record(
+            action="INSIGHT_UPDATED",
+            entity_type="insight",
+            entity_id=insight.id,
+            inquiry_id=insight.inquiry_id,
+            before=before,
+            after=after,
+        )
         self.session.commit()
         return insight
 

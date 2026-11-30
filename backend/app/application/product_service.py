@@ -429,6 +429,42 @@ class ProductService:
         match = self.session.get(InquiryProductMatch, match_id)
         return self._to_match_read(match)
 
+    def reevaluate_match(self, inquiry_id: UUID, match_id: UUID) -> ProductMatchRead:
+        """Recompute AI-owned dimensions from the latest successful extraction.
+
+        Dimensions were only evaluated once at `add_match`, so a later
+        re-extraction left matches stale. Human-edited dimensions
+        (`origin == HUMAN`) are preserved: a re-run must never silently discard
+        a person's verification (docs/INQUIRY_WORKSPACE_SPEC.md D.10).
+        """
+        _require_inquiry(self.session, inquiry_id)
+        match = self.session.get(InquiryProductMatch, match_id)
+        if match is None or match.inquiry_id != inquiry_id:
+            raise AppError("MATCH_NOT_FOUND", "Product match not found", 404, {"match_id": str(match_id)})
+
+        product = self.get_product(match.product_id)
+        extraction = _latest_successful_extraction(self.session, inquiry_id)
+        proposal = evaluate_dimensions(extraction, product)
+
+        current = dict(match.dimension_results or {})
+        merged: dict = {}
+        for dimension in DIMENSIONS:
+            existing = current.get(dimension)
+            if isinstance(existing, dict) and existing.get("origin") == "HUMAN":
+                merged[dimension] = existing
+                continue
+            merged[dimension] = proposal.get(dimension, existing)
+        # Keep any unknown historical dimension keys instead of dropping them.
+        for key, value in current.items():
+            merged.setdefault(key, value)
+
+        match.dimension_results = merged
+        match.overall_status = _recompute_overall(merged)
+        match.updated_at = _now()
+        self.session.commit()
+        self.session.refresh(match)
+        return self._to_match_read(match)
+
     def delete_match(self, inquiry_id: UUID, match_id: UUID) -> None:
         _require_inquiry(self.session, inquiry_id)
         match = self.session.get(InquiryProductMatch, match_id)

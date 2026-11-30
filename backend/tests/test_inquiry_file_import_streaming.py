@@ -32,8 +32,9 @@ def test_import_route_reads_each_upload_only_when_service_requests_it(monkeypatc
     second_upload = upload("second.pdf", b"second")
 
     class InspectingImportService:
-        def __init__(self, session, storage_dir):
+        def __init__(self, session, storage_dir, request_id=None):
             assert session is sentinel_session
+            self.request_id = request_id
 
         def import_files(self, incoming_files):
             assert iter(incoming_files) is incoming_files

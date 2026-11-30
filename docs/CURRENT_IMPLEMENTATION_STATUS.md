@@ -239,14 +239,14 @@ Ordered by risk-of-wrong-belief first, then by unblocking value. Scope, dependen
 |---|---|---|
 | ~~**P0-1**~~ | ~~Make DB-backed tests fail loudly when PostgreSQL is absent (CI service + `--require-db` mode)~~ | **CLOSED 2026-11-30.** Implemented as `REQUIRE_TEST_DB=1` strict mode in `backend/tests/conftest.py`, CI at `.github/workflows/ci.yml`, verified by `backend/tests/test_database_gate.py` (17 tests). See §8. |
 | **P0-2** | ~~Wire human-edit protection onto the real path (`merge_extraction` → `InquiryExtractionService`) + populate `extracted_fields`~~ | **CLOSED 2026-11-30.** New `backend/app/domains/extraction/projection.py` projects V2 output into the flat field view and merges by `origin` (not `status`); wired into `InquiryExtractionService.extract`. Protection proven falsifiable. See §9. |
-| **P0-3** | `audit_logs` table + emission on inquiry mutations | Required by Stage 1 exit criteria; blocks P1-1 (edit UI) from being shippable. Append-only, no new infrastructure. |
-| **P1-1** | Field-level inquiry edit API + UI sending `If-Match`, with 409 recovery UX | Closes the revision loop end-to-end and makes P0-2/P0-3 observable. Depends on P0-2, P0-3. |
-| **P1-2** | `GET /inquiries/{id}/snapshot` aggregate endpoint | Unblocks Progressive Intelligence Level 1 and removes client-side aggregation. Depends on P0-2. |
-| **P1-3** | File re-parse / retry endpoint + surfacing orphaned failed uploads | Closes the "失败可重试" acceptance gap for import. |
-| **P2-1** | One real end-to-end test (create → import → extract → edit → reload) | Proves the chain. Depends on P1-1. |
-| **P2-2** | Inquiry list pagination (`next_cursor`) | Correctness of an already-published response field; low urgency at demo scale. |
-| **P2-3** | Share import limits from server to client (single source of truth) | Prevents silent drift between `InquiryImport.jsx:16` and `documents/contracts.py`. |
-| **P3-1** | Evidence edit/delete, insight update | Known gap; not on the Stage 1 critical path. |
+| ~~**P0-3**~~ | ~~`audit_logs` table + emission on inquiry mutations~~ | **CLOSED.** Migration `0008`, `domains/audit/`, emitted on create / import / extraction / edit / re-parse / evidence / insight, all inside the caller's transaction. See §10. |
+| ~~**P1-1**~~ | ~~Field-level inquiry edit API + UI sending `If-Match`, with 409 recovery UX~~ | **CLOSED.** `PATCH /inquiries/{id}` accepts `extracted_fields`, marks `origin=HUMAN`; prototype `FieldEditor` sends `If-Match` and recovers from 409 without discarding input. See §10. |
+| ~~**P1-2**~~ | ~~`GET /inquiries/{id}/snapshot` aggregate endpoint~~ | **CLOSED.** Server-side Level 1 aggregate with fields, missing list, human-edited list and counts. |
+| ~~**P1-3**~~ | ~~File re-parse / retry endpoint + surfacing orphaned failed uploads~~ | **CLOSED.** `POST /inquiry-files/{id}/reparse` and `GET /inquiries/failed-files`. |
+| ~~**P2-1**~~ | ~~One real end-to-end test (create → import → extract → edit → reload)~~ | **CLOSED.** `tests/test_end_to_end_flow.py` against real PostgreSQL and real parsers. |
+| ~~**P2-2**~~ | ~~Inquiry list pagination (`next_cursor`)~~ | **CLOSED.** Keyset cursor with an `id` tie-breaker; malformed cursors return 422. |
+| ~~**P2-3**~~ | ~~Share import limits from server to client~~ | **CLOSED.** `GET /inquiries/upload-limits`. |
+| ~~**P3-1**~~ | ~~Evidence edit/delete, insight update~~ | **CLOSED.** Metadata-only evidence edit (snapshot immutable), delete refused while referenced, insight update with revision guard. |
 
 ---
 
