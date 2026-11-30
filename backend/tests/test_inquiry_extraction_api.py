@@ -129,6 +129,31 @@ def test_human_edited_field_is_never_overwritten_by_reextraction(client):
     assert final["target_market"]["origin"] == "AI"
 
 
+def test_patch_edited_field_survives_reextraction(client):
+    """人工编辑经 PATCH 落库后，真实抽取路径不得覆盖（P1-1 接线后的保护闭环）。"""
+    inquiry = create_inquiry(client)
+    client.app.dependency_overrides[get_llm_provider] = override(FakeProvider())
+    client.post(f'/api/v1/inquiries/{inquiry["id"]}/extract')
+
+    edited = client.patch(
+        f'/api/v1/inquiries/{inquiry["id"]}',
+        headers={"If-Match": str(inquiry["revision"])},
+        json={"extracted_fields": {"quantity": {"value": "800 套", "status": "CONFIRMED", "evidence": "电话核实"}}},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["extracted_fields"]["quantity"]["origin"] == "HUMAN"
+
+    for _ in range(2):
+        client.post(f'/api/v1/inquiries/{inquiry["id"]}/extract')
+
+    fields = client.get(f'/api/v1/inquiries/{inquiry["id"]}').json()["extracted_fields"]
+    assert fields["quantity"]["value"] == "800 套"
+    assert fields["quantity"]["origin"] == "HUMAN"
+    # AI 拥有的字段仍正常刷新，保护不是全盘冻结。
+    assert fields["target_market"]["value"] == "Germany"
+    assert fields["target_market"]["origin"] == "AI"
+
+
 def test_extraction_preserves_unknown_persisted_keys(client):
     from uuid import UUID
     from sqlalchemy import update

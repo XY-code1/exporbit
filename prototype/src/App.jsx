@@ -11,7 +11,7 @@ import {Knowledge} from './Knowledge'
 import {Reply} from './Reply'
 import {EvidenceDrawer} from './EvidenceDrawer'
 import {
-  ArrowRight, BookOpen, CheckCircle, CircleNotch, EnvelopeSimple, MagnifyingGlass, Plus,
+  ArrowRight, BookOpen, CheckCircle, CircleNotch, EnvelopeSimple, MagnifyingGlass, PencilSimple, Plus,
   ShieldCheck, SlidersHorizontal, Sparkle, Warning,
 } from '@phosphor-icons/react'
 
@@ -93,8 +93,55 @@ function Block({title, extra}) {
   return <div className="block"><h3>{title}</h3>{extra}</div>
 }
 
-function Snapshot({current, extraction, extractionLoading, extracting, extractError, onExtract, onReload, isHistorical = false}) {
+const EDIT_STATUSES = ['CONFIRMED', 'INFERRED', 'NEEDS_CONFIRMATION', 'INSUFFICIENT_DATA', 'UNAVAILABLE']
+const WORKFLOW_STATUSES = ['NEW', 'ANALYZING', 'NEEDS_INFORMATION', 'READY_TO_REPLY', 'COMPLETED', 'FAILED']
+
+function Snapshot({current, extraction, extractionLoading, extracting, extractError, onExtract, onReload, onSaveEdits, onReloadEdits, toast, isHistorical = false}) {
   const statusTone = s => s === 'CONFIRMED' ? 'green' : s === 'INFERRED' ? 'blue' : 'amber'
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [conflict, setConflict] = useState('')
+
+  const startEdit = () => {
+    setDraft({
+      subject: current[1],
+      workflow_status: current[10] || 'NEW',
+      fields: Object.fromEntries(Object.entries(current[9] || {}).map(([key, field]) => [key, {value: field.value ?? '', status: field.status}])),
+    })
+    setConflict('')
+    setEditing(true)
+  }
+
+  const saveEdit = async () => {
+    const payload = {extracted_fields: {}}
+    if (draft.subject !== current[1]) payload.subject = draft.subject
+    if (draft.workflow_status !== current[10]) payload.workflow_status = draft.workflow_status
+    for (const [key, field] of Object.entries(draft.fields)) {
+      payload.extracted_fields[key] = {value: field.value, status: field.status}
+    }
+    if (!payload.subject && !payload.workflow_status && !Object.keys(payload.extracted_fields).length) {
+      toast('没有需要保存的修改')
+      return
+    }
+    setSaving(true)
+    setConflict('')
+    try {
+      await onSaveEdits(current[4], payload, current[8])
+      setEditing(false)
+      toast('询盘已更新')
+    } catch (e) {
+      if (e.code === 'REVISION_CONFLICT') {
+        setConflict('该询盘已被其他操作更新（revision 冲突），请重新加载后再编辑。')
+        onReloadEdits?.()
+      } else {
+        setConflict(e.message)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const data = extraction?.structured_data
   const rows = data ? [
     ['客户/公司', data.customer.company_name],
@@ -108,10 +155,38 @@ function Snapshot({current, extraction, extractionLoading, extracting, extractEr
   ] : []
   return <section className="screen">
     <Title cn="业务概览" en="Business Snapshot" sub="真实询盘原文与 DeepSeek 结构化提取">
-      <button className="primary" disabled={extracting || extractionLoading} onClick={onExtract}>
+      {editing
+        ? <button key="cancel" className="secondary" onClick={() => setEditing(false)}>取消编辑</button>
+        : <button key="edit" className="secondary" onClick={startEdit}><PencilSimple/>编辑询盘</button>}
+      <button key="extract" className="primary" disabled={extracting || extractionLoading} onClick={onExtract}>
         {extracting ? <CircleNotch className="spin"/> : <Sparkle/>}{extracting ? 'AI 分析中' : '运行 AI 提取'}
       </button>
     </Title>
+    {editing && <div className="editpanel">
+      <div className="editrow">
+        <label>主题<input value={draft.subject} onChange={e => setDraft({...draft, subject: e.target.value})}/></label>
+        <label>状态
+          <select value={draft.workflow_status} onChange={e => setDraft({...draft, workflow_status: e.target.value})}>
+            {WORKFLOW_STATUSES.map(status => <option key={status}>{status}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="editfields">
+        {Object.keys(draft.fields).length === 0
+          ? <small>尚无提取字段；运行 AI 提取后可在此人工修订。</small>
+          : Object.entries(draft.fields).map(([key, field]) => <div className="editfield" key={key}>
+              <b>{key}</b>
+              <input value={field.value} onChange={e => setDraft({...draft, fields: {...draft.fields, [key]: {...field, value: e.target.value}}})}/>
+              <select value={field.status} onChange={e => setDraft({...draft, fields: {...draft.fields, [key]: {...field, status: e.target.value}}})}>
+                {EDIT_STATUSES.map(status => <option key={status}>{status}</option>)}
+              </select>
+            </div>)}
+      </div>
+      {conflict && <div className="formerror" role="alert"><Warning/>{conflict}<button className="textbutton" onClick={onReloadEdits}>重新加载</button></div>}
+      <div className="editactions">
+        <button className="primary" disabled={saving} onClick={saveEdit}>{saving ? <CircleNotch className="spin"/> : null}{saving ? '保存中…' : '保存修改'}</button>
+      </div>
+    </div>}
     <div className="summary"><EnvelopeSimple/><div><b>原始询盘（保持不变）</b><p>{current[5]}</p></div></div>
     {extractError && <div className="formerror" role="alert"><Warning/>{extractError}<button className="textbutton" onClick={onReload}>重新读取</button></div>}
     {data ? <>
@@ -203,6 +278,7 @@ export function App() {
   const isHistorical = Boolean(displayExtraction && displayExtraction.extraction_id !== extractionState.latest?.extraction_id)
   const mapInquiry = (x, i = 0) => [
     x.customer_name || '未命名客户', x.subject, cn[x.workflow_status] || x.workflow_status, i, x.id, x.raw_text, x.source_type, x.created_at,
+    x.revision, x.extracted_fields, x.workflow_status,
   ]
   const load = async (preferredId = null) => {
     const requestVersion = ++listRequestVersion.current
@@ -252,7 +328,12 @@ export function App() {
     const result = await extractionState.extract()
     if (result?.extraction_status === 'SUCCESS') pop('AI 结构化提取已保存')
   }
-  const current = inquiries.find(x => x[4] === active) || inquiries[0] || ['暂无询盘', '请先创建询盘', '新询盘', -1, null, '', '', '']
+  const saveEdits = async (id, payload, revision) => {
+    const updated = await inquiryApi.update(id, payload, revision)
+    setInquiries(list => list.map((x, i) => x[4] === id ? mapInquiry(updated, i) : x))
+    return updated
+  }
+  const current = inquiries.find(x => x[4] === active) || inquiries[0] || ['暂无询盘', '请先创建询盘', '新询盘', -1, null, '', '', '', 1, {}, 'NEW']
   const pop = message => {
     setToast(message)
     setTimeout(() => setToast(''), 2000)
@@ -270,7 +351,7 @@ export function App() {
             : tab === 'snapshot'
               ? <>
                 {isHistorical && <div className="notice">正在查看历史记录，未修改最新结果。<button className="textbutton" onClick={() => setSelectedExtractionId(null)}>返回最新记录</button></div>}
-                <Snapshot current={current} extraction={displayExtraction} isHistorical={isHistorical} extractionLoading={extractionState.loading} extracting={extractionState.extracting} extractError={extractionState.error} onExtract={runExtraction} onReload={extractionState.reload}/>
+                <Snapshot current={current} extraction={displayExtraction} isHistorical={isHistorical} extractionLoading={extractionState.loading} extracting={extractionState.extracting} extractError={extractionState.error} onExtract={runExtraction} onReload={extractionState.reload} onSaveEdits={saveEdits} onReloadEdits={() => load(active)} toast={pop}/>
                 <ExtractionHistory items={extractionState.history} selectedId={displayExtraction?.extraction_id} onSelect={setSelectedExtractionId}/>
               </>
               : tab === 'match'

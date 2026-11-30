@@ -9,6 +9,12 @@ export const inquiryApi = {
   },
   get: id => request(`/inquiries/${id}`),
   create: payload => request('/inquiries', {method: 'POST', body: JSON.stringify(payload)}),
+  update: (id, payload, revision) =>
+    request(`/inquiries/${id}`, {
+      method: 'PATCH',
+      headers: {'If-Match': String(revision)},
+      body: JSON.stringify(payload),
+    }),
   importFiles: files => {
     const form = new FormData()
     files.forEach(file => form.append('files', file))

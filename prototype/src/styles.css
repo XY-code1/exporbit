@@ -14,3 +14,12 @@
 .unconfirmed{display:flex;gap:7px;align-items:center;flex-wrap:wrap;background:#fff4df;border-radius:8px;padding:10px 12px;font-size:12px;margin-top:10px}.unconfirmed b{margin-right:4px}
 .include{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.includecol{border:1px solid var(--line);border-radius:8px;padding:11px;display:grid;gap:7px;font-size:11px}.includecol b{font-size:12px}.includecol label{display:flex;gap:7px;align-items:flex-start;color:var(--muted)}.includecol small{color:var(--muted)}
 .confirmbar{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:18px;border-top:1px solid var(--line);padding-top:14px}.confirmbar small{color:var(--muted);font-size:11px}
+.editpanel{border:1px solid var(--line);border-radius:8px;padding:14px;margin:0 0 14px;display:grid;gap:11px;background:#fbfcff}
+.editrow{display:flex;gap:10px;flex-wrap:wrap}
+.editrow label{font-size:11px;font-weight:700;color:#5b667d;display:flex;flex-direction:column;gap:4px;flex:1;min-width:220px}
+.editrow input,.editrow select,.editfield input,.editfield select{border:1px solid #ccd5e3;border-radius:6px;padding:8px;font:inherit;font-size:12px;width:100%}
+.editfields{display:grid;gap:8px}
+.editfield{display:grid;grid-template-columns:160px 1fr 170px;gap:8px;align-items:center;font-size:12px}
+.editfield b{font-size:11px;color:#5b667d}
+.editactions{display:flex;justify-content:flex-end;gap:8px}
+.editpanel small{color:var(--muted)}

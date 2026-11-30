@@ -14,6 +14,11 @@ export async function request(path, options = {}) {
     throw new Error('无法连接服务器，请检查网络后重试。')
   }
   const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(body?.error?.message || `请求失败（${response.status}）`)
+  if (!response.ok) {
+    const error = new Error(body?.error?.message || `请求失败（${response.status}）`)
+    error.code = body?.error?.code
+    error.status = response.status
+    throw error
+  }
   return body
 }
