@@ -28,3 +28,11 @@ class InquiryFileImportItem(BaseModel):
 
 class InquiryFileImportBatch(BaseModel):
     items: list[InquiryFileImportItem]
+
+
+class UploadLimits(BaseModel):
+    """Server-owned upload constraints, consumed by the client pre-checks."""
+
+    max_file_bytes: int
+    max_files_per_batch: int
+    supported_extensions: list[str]

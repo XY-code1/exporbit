@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.domains.audit import LOCAL_ACTOR, SYSTEM_ACTOR, AuditRecorder
 from app.domains.inquiry.file_models import InquiryFile
 from app.domains.inquiry.file_schemas import InquiryFileImportItem
 from app.domains.inquiry.models import Inquiry
@@ -23,6 +24,12 @@ logger = logging.getLogger(__name__)
 MAX_IMPORT_FILES = 10
 PREVIEW_TEXT_LIMIT = 1200
 _SUPPORTED_SOURCE_TYPES = {"pdf": "PDF", "image": "IMAGE", "eml": "EML"}
+# Advertised to clients via GET /inquiries/upload-limits so the prototype no
+# longer keeps its own copy of this list. Dispatch still routes on magic bytes,
+# not on the extension (docs/PROVIDER_DESIGN.md:67).
+SUPPORTED_EXTENSIONS = frozenset(
+    {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".eml"}
+)
 
 
 @dataclass(frozen=True)
@@ -94,9 +101,11 @@ def _make_item(record: InquiryFile, source_type: str | None = None, subject: str
 
 
 class InquiryFileImportService:
-    def __init__(self, session: Session, storage_dir: Path) -> None:
+    def __init__(self, session: Session, storage_dir: Path, request_id: str | None = None) -> None:
         self.session = session
         self.storage_dir = Path(storage_dir)
+        self.audit = AuditRecorder(session)
+        self.request_id = request_id
 
     def import_files(self, incoming_files: Iterable[IncomingFile]) -> list[InquiryFileImportItem]:
         created_paths: list[Path] = []
@@ -108,6 +117,26 @@ class InquiryFileImportService:
                 record, parent_record, saved_path, source_type, subject = self._process_one(incoming)
                 if saved_path is not None:
                     created_paths.append(saved_path)
+                # Audit before expunging: the row must share this transaction so
+                # a rollback below cannot leave an orphan audit entry.
+                self.audit.record(
+                    action="INQUIRY_IMPORTED",
+                    entity_type="inquiry_file",
+                    entity_id=record.id,
+                    inquiry_id=record.inquiry_id,
+                    actor_id=LOCAL_ACTOR,
+                    actor_type="HUMAN",
+                    after={
+                        "original_name": record.original_name,
+                        "media_type": record.media_type,
+                        "byte_size": record.byte_size,
+                        "sha256": record.sha256,
+                        "parse_status": record.parse_status,
+                        "error_code": record.error_code,
+                        "source_type": source_type,
+                    },
+                    request_id=self.request_id,
+                )
                 # Flush into the existing transaction, then detach only objects
                 # created for this file so parsed page text cannot accumulate.
                 self.session.flush()
@@ -139,6 +168,121 @@ class InquiryFileImportService:
             select(InquiryFile).where(InquiryFile.inquiry_id == inquiry_id).order_by(InquiryFile.created_at, InquiryFile.id)
         ).all()
         return [_make_item(record) for record in records]
+
+    def list_failed_unlinked(self, limit: int = 50) -> list[InquiryFileImportItem]:
+        """Failed imports with no parent inquiry.
+
+        Without this, a failed upload is unreachable: `inquiry_id` is NULL, so
+        `GET /inquiries/{id}/files` can never return it and the row becomes
+        invisible once the import modal closes.
+        """
+        records = self.session.scalars(
+            select(InquiryFile)
+            .where(InquiryFile.parse_status == "FAILED", InquiryFile.inquiry_id.is_(None))
+            .order_by(InquiryFile.created_at.desc(), InquiryFile.id.desc())
+            .limit(limit)
+        ).all()
+        return [_make_item(record) for record in records]
+
+    def reparse(self, file_id: uuid.UUID) -> InquiryFileImportItem:
+        """Re-parse a previously failed upload from its stored blob.
+
+        Recovers transient failures without re-uploading. The original blob and
+        its sha256 are never rewritten; on success the file is linked to a newly
+        created inquiry.
+        """
+        record = self.session.get(InquiryFile, file_id)
+        if record is None:
+            raise AppError("FILE_NOT_FOUND", "Inquiry file not found", 404, {"file_id": str(file_id)})
+        if record.parse_status == "SUCCESS":
+            raise AppError(
+                "FILE_ALREADY_PARSED",
+                "This file was already parsed successfully",
+                409,
+                {"file_id": str(file_id), "inquiry_id": str(record.inquiry_id) if record.inquiry_id else None},
+            )
+        if not record.storage_key:
+            # FILE_TOO_LARGE and STORAGE_ERROR never persisted a blob, so there
+            # is nothing to retry. Say so instead of failing opaquely.
+            raise AppError(
+                "FILE_NOT_RETRYABLE",
+                "The original file was not stored, so it cannot be re-parsed; please upload it again",
+                409,
+                {"file_id": str(file_id), "error_code": record.error_code},
+            )
+
+        stored_path = self.storage_dir / record.storage_key
+        try:
+            data = stored_path.read_bytes()
+        except OSError:
+            raise AppError(
+                "FILE_BLOB_MISSING",
+                "The stored original file could not be read; please upload it again",
+                409,
+                {"file_id": str(file_id)},
+            ) from None
+
+        previous = {"parse_status": record.parse_status, "error_code": record.error_code}
+        try:
+            document = parse_document(record.original_name, data, record.media_type)
+            raw_text = document.text.strip()
+            if len(raw_text) < 10:
+                raise ParseError(ParseErrorCode.EMPTY_TEXT, "parsed text is too short to create an inquiry")
+        except ParseError as exc:
+            # Still a failure: update the recorded reason, keep the blob, and
+            # audit the attempt so retries are not silent.
+            record.error_code = exc.code.value
+            record.error_message = str(exc)
+            self.audit.record(
+                action="FILE_REPARSED",
+                entity_type="inquiry_file",
+                entity_id=record.id,
+                actor_id=LOCAL_ACTOR,
+                actor_type="HUMAN",
+                before=previous,
+                after={"parse_status": "FAILED", "error_code": record.error_code},
+                request_id=self.request_id,
+            )
+            self.session.commit()
+            self.session.refresh(record)
+            return _make_item(record)
+        except Exception:
+            logger.exception("Unexpected error while re-parsing inquiry upload %s", record.original_name)
+            raise AppError("PARSER_ERROR", "The file could not be parsed; try another file or paste its text", 500) from None
+
+        source_type = _SUPPORTED_SOURCE_TYPES[document.format]
+        subject = Path(record.original_name).stem.strip()[:300] or "文件询盘"
+        inquiry = Inquiry(
+            subject=subject,
+            raw_text=raw_text,
+            source_type=source_type,
+            workflow_status="NEW",
+            extracted_fields={},
+            content_hash=hashlib.sha256(raw_text.encode("utf-8")).hexdigest(),
+        )
+        self.session.add(inquiry)
+        self.session.flush()
+
+        record.inquiry_id = inquiry.id
+        record.parse_status = "SUCCESS"
+        record.parsed_document = _to_json(document)
+        record.error_code = None
+        record.error_message = None
+
+        self.audit.record(
+            action="FILE_REPARSED",
+            entity_type="inquiry_file",
+            entity_id=record.id,
+            inquiry_id=inquiry.id,
+            actor_id=LOCAL_ACTOR,
+            actor_type="HUMAN",
+            before=previous,
+            after={"parse_status": "SUCCESS", "inquiry_id": str(inquiry.id), "source_type": source_type},
+            request_id=self.request_id,
+        )
+        self.session.commit()
+        self.session.refresh(record)
+        return _make_item(record, source_type, subject)
 
     def _process_one(
         self, incoming: IncomingFile

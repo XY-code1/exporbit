@@ -499,9 +499,9 @@ This diagram represents the intended architecture. Actual implementation status 
 | Evidence Provenance | PASS | `outputs/POC_05_VALIDATION_REPORT.md` |
 | 知乎 LIVE 获取 | NO-GO，保留 DEMO + 手工导入 | `docs/ZHIHU_PROVIDER_DECISION.md` |
 
-- 迁移链：`0001 → … → 0007`，head `20261130_0007`；dev 与 test 库均已验证。
-- 后端全量测试：**需数据库**。`REQUIRE_TEST_DB=1` + 已迁移的 PostgreSQL 为 **162 passed / 0 skipped**（本机 compose + `0001→0007` 实测）；无数据库时严格模式直接失败，宽松模式下依赖数据库的用例跳过并打印未验证告警。详见下方「运行测试」与 `docs/CURRENT_IMPLEMENTATION_STATUS.md`。
-- 原型前端：`npm run build`、`npm run test:sites`（4）、`npm run test:extractions`（9）、`npm run test:ui`（17）均通过。
+- 迁移链：`0001 → … → 0008`，head `20261130_0008`；dev 与 test 库均已验证。
+- 后端全量测试：**需数据库**。`REQUIRE_TEST_DB=1` + 已迁移的 PostgreSQL 为 **198 passed / 0 skipped**（本机 compose + `0001→0008` 实测）；无数据库时严格模式直接失败，宽松模式下依赖数据库的用例跳过并打印未验证告警。详见下方「运行测试」与 `docs/CURRENT_IMPLEMENTATION_STATUS.md`。
+- 原型前端：`npm run build`、`npm run test:sites`（4）、`npm run test:extractions`（9）、`npm run test:ui`（21）均通过。
 - 完整收口记录：`docs/STAGE_0_GATE_REPORT.md`。
 
 ### 运行测试
@@ -538,13 +538,20 @@ cd backend && pytest
 - AI 抽取结果写入 `extracted_fields`，人工字段按 `origin` 保护不被覆盖（A2）
 - CI 严格测试口径：数据库缺失或未迁移时失败，不再静默跳过（A1）
 
+- 审计日志 `audit_logs`（与业务同事务，记录操作者、时间、改前改后、动作类型，A3）
+- 字段级人工编辑、`If-Match`/409 并发控制与前端编辑入口（A4）
+- 文件失败重试与未关联失败文件查询（A5）
+- 端到端测试：创建 → 上传 → 抽取 → 人工修改 → 刷新校验（A6）
+- 服务端 Snapshot 聚合、询盘列表游标分页、前后端统一上传限制
+- Evidence 编辑/删除与 Insight 更新（快照不可变；被引用证据拒绝删除）
+
+**阶段 1（Inquiry Foundation）技术任务已完成**，收口记录见 `docs/STAGE_1_CLOSURE_REPORT.md`。
+
 正在推进：
 
-- 阶段 1：Inquiry 列表/创建、文件元数据、解析运行与 Snapshot 从原型固定数据迁移到 API
-- 基础审计（`audit_logs` 建表与写入，A3）
-- 字段级人工编辑接口 + 前端 `If-Match` 接入（A4）
+- 阶段 2：Product & Customer Intelligence
 
-> 阶段 1 尚未收口。A1（测试口径）与 A2（抽取结果写入与人工字段保护）已完成；仍缺 `audit_logs`，且字段级人工编辑接口与前端 `If-Match` 调用尚未实现——因此人工字段目前只能由程序写入，尚无 UI 入口。详见 `docs/CURRENT_IMPLEMENTATION_STATUS.md` 与 `docs/NEXT_SPRINT_PLAN.md`。
+> 已知限制：`actor_id` 仍是固定本地用户（尚无认证子系统）；Snapshot 产品维度只投影首个产品；审计暂无面向用户的查询端点；前端仍为 `prototype/`（JSX，非第 7 章宣称的 React+TS+Tailwind 栈）。详见 `docs/STAGE_1_CLOSURE_REPORT.md` 第 4 节。
 
 尚未完成：
 
@@ -579,6 +586,7 @@ docs/
 ├── DEVELOPMENT_ROADMAP.md
 ├── CURRENT_IMPLEMENTATION_STATUS.md
 ├── NEXT_SPRINT_PLAN.md
+├── STAGE_1_CLOSURE_REPORT.md
 └── ZHIHU_S3_POC_PLAN.md
 ```
 

@@ -50,6 +50,7 @@ def test_required_tables_cover_the_full_migration_chain():
         "inquiry_product_matches",
         "communications",
         "communication_versions",
+        "audit_logs",
     }
 
 

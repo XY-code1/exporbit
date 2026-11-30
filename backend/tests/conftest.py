@@ -47,10 +47,11 @@ REQUIRED_TABLES = (
     "inquiry_product_matches",
     "communications",
     "communication_versions",
+    "audit_logs",
 )
 
-# Truncation order: children before parents. Must cover every table the
-# migrations create, otherwise rows leak between tests.
+# Truncation order: children before parents. `audit_logs` references inquiries
+# with SET NULL, so it must be cleared too, but CASCADE handles the ordering.
 _TRUNCATE_TABLES = ", ".join(REQUIRED_TABLES)
 
 

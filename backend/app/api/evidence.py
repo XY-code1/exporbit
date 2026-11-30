@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Header, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
@@ -14,11 +14,13 @@ from app.domains.evidence.schemas import (
     EvidenceProvenanceRead,
     EvidenceRead,
     EvidenceSaveResponse,
+    EvidenceUpdate,
     InsightCreate,
     InsightEvidenceLinkRead,
     InsightList,
     InsightProvenanceRead,
     InsightRead,
+    InsightUpdate,
     ProviderList,
     ProviderRead,
 )
@@ -179,6 +181,47 @@ def get_evidence(evidence_id: UUID, session: Session = Depends(get_session)):
             for insight, support_type in service.evidence_insights(evidence_id)
         ],
     )
+
+
+@router.patch("/evidence/{evidence_id}", response_model=EvidenceRead)
+def update_evidence(evidence_id: UUID, payload: EvidenceUpdate, session: Session = Depends(get_session)):
+    service = EvidenceService(session)
+    evidence = service.update_evidence(
+        evidence_id,
+        title=payload.title,
+        credibility_status=payload.credibility_status,
+        usage_note=payload.usage_note,
+        availability_status=payload.availability_status,
+    )
+    return _evidence_read(session, service, evidence)
+
+
+@router.delete("/evidence/{evidence_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_evidence(evidence_id: UUID, session: Session = Depends(get_session)):
+    EvidenceService(session).delete_evidence(evidence_id)
+
+
+@router.patch("/insights/{insight_id}", response_model=InsightRead)
+def update_insight(
+    insight_id: UUID,
+    payload: InsightUpdate,
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    session: Session = Depends(get_session),
+):
+    service = EvidenceService(session)
+    insight = service.update_insight(
+        insight_id,
+        statement=payload.statement,
+        status=payload.status,
+        evidence_links=(
+            [(link.evidence_id, link.support_type) for link in payload.evidence_links]
+            if payload.evidence_links is not None
+            else None
+        ),
+        expected_revision=int(if_match) if if_match and if_match.isdigit() else None,
+    )
+    links = service.insight_links([insight.id])
+    return _insight_read(insight, links[insight.id])
 
 
 @router.get("/inquiries/{inquiry_id}/insights", response_model=InsightList)
