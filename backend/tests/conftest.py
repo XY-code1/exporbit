@@ -48,6 +48,8 @@ REQUIRED_TABLES = (
     "communications",
     "communication_versions",
     "audit_logs",
+    "customer_profiles",
+    "customer_risk_signals",
 )
 
 # Truncation order: children before parents. `audit_logs` references inquiries

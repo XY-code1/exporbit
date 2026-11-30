@@ -8,6 +8,8 @@ import {useStored} from './useStored'
 import {InquiryImportModal} from './InquiryImport'
 import {FieldEditor, FIELD_LABELS} from './FieldEditor'
 import {useInquirySnapshot} from './useInquirySnapshot'
+import {CustomerIntelligence} from './CustomerIntelligence'
+import {useCustomerProfile} from './useCustomerProfile'
 import {ProductMatching} from './ProductMatching'
 import {Knowledge} from './Knowledge'
 import {Reply} from './Reply'
@@ -81,7 +83,7 @@ function WorkHead({tab, setTab, current}) {
       <div className="ai"><ShieldCheck/> POC-02 <span>DeepSeek 结构化提取已启用</span></div>
     </div>
     <nav className="tabs">
-      {[['snapshot', '业务概览'], ['match', '产品匹配'], ['knowledge', '知识研究'], ['reply', '商务回复']].map(x =>
+      {[['snapshot', '业务概览'], ['customer', '客户情报'], ['match', '产品匹配'], ['knowledge', '知识研究'], ['reply', '商务回复']].map(x =>
         <button className={tab === x[0] ? 'active' : ''} onClick={() => setTab(x[0])} key={x[0]}>{x[1]}</button>)}
     </nav>
   </>
@@ -209,6 +211,7 @@ export function App() {
   const [zhihuEnabled, setZhihuEnabled] = useStored('tp_zhihu_enabled', true)
   const extractionState = useInquiryExtractions(active)
   const snapshotState = useInquirySnapshot(active)
+  const customerState = useCustomerProfile(active)
   const evidenceState = useInquiryEvidence(active)
   const matchState = useProductMatches(active)
   const communicationState = useCommunication(active)
@@ -297,9 +300,18 @@ export function App() {
                 <Snapshot current={current} extraction={displayExtraction} isHistorical={isHistorical} extractionLoading={extractionState.loading} extracting={extractionState.extracting} extractError={extractionState.error} onExtract={runExtraction} onReload={extractionState.reload} snapshot={snapshotState.snapshot} onFieldSaved={snapshotState.reload}/>
                 <ExtractionHistory items={extractionState.history} selectedId={displayExtraction?.extraction_id} onSelect={setSelectedExtractionId}/>
               </>
-              : tab === 'match'
-                ? <ProductMatching state={matchState} toast={pop}/>
-                : tab === 'knowledge'
+              : tab === 'customer'
+                ? <CustomerIntelligence
+                    profile={customerState.profile}
+                    loading={customerState.loading}
+                    investigating={customerState.investigating}
+                    error={customerState.error}
+                    onInvestigate={customerState.investigate}
+                    onReload={customerState.reload}
+                  />
+                : tab === 'match'
+                  ? <ProductMatching state={matchState} toast={pop}/>
+                  : tab === 'knowledge'
                   ? <Knowledge state={evidenceState} questions={questions} setQuestions={setQuestions} toast={pop} onOpenDrawer={() => setDrawer(true)} zhihuEnabled={zhihuEnabled} setZhihuEnabled={setZhihuEnabled}/>
                   : <Reply state={communicationState} evidence={evidenceState.evidence} insights={evidenceState.insights} toast={pop}/>}
       </main>
