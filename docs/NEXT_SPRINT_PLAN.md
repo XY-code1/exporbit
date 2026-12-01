@@ -49,7 +49,7 @@
 |---|---|---|---|
 | D2 Insight→Action lineage | `TESTED` | — | Action 必属 ≥1 个本询盘 Insight；跨询盘引用被拒（`INSIGHT_INQUIRY_MISMATCH`） |
 | D3 Action 模型 + API | `TESTED` | D2 | 迁移 `0011`；状态机 + `If-Match`/审计；确认时写 `owner_id` |
-| D4 Action 前端 | `DEMO_ONLY` | D3 | 替换 localStorage 勾选；组件测试；空/错/加载态 |
+| D4 Action 前端 | `TESTED` | D3 | 面板接真实 `/actions` API，替换 localStorage；空/错/加载态 + 409 可恢复 |
 | D5 审计查询 API | `NOT_STARTED` | E1 | 只读、分页、限本询盘、无敏感泄漏 |
 
 ### 阶段 5 启动

@@ -16,8 +16,9 @@ import {ProductMatching} from './ProductMatching'
 import {Knowledge} from './Knowledge'
 import {Reply} from './Reply'
 import {EvidenceDrawer} from './EvidenceDrawer'
+import {ActionsPanel} from './ActionsPanel'
 import {
-  ArrowRight, BookOpen, CheckCircle, CircleNotch, EnvelopeSimple, MagnifyingGlass, Plus,
+  CheckCircle, CircleNotch, EnvelopeSimple, MagnifyingGlass, Plus,
   ShieldCheck, SlidersHorizontal, Sparkle, Warning,
 } from '@phosphor-icons/react'
 
@@ -178,23 +179,6 @@ function ExtractionHistory({items, selectedId, onSelect}) {
   </section>
 }
 
-function Actions({setTab, drawer, evidenceCount, current}) {
-  const [delivery, setDelivery] = useStored('tp_action_delivery', false)
-  const [logo, setLogo] = useStored('tp_action_logo', false)
-  return <aside className="actions">
-    <h2>下一步</h2>
-    <div className="priority">
-      <ShieldCheck/>
-      <div><Pill t="blue">优先处理</Pill><h3>补充当前询盘关键信息</h3><p>原始询盘通过 API 持久化；AI 提取、产品匹配与回复均可按需运行。</p></div>
-    </div>
-    <label><input type="checkbox" checked={delivery} onChange={e => setDelivery(e.target.checked)}/>确认客户期望的交货日期</label>
-    <label><input type="checkbox" checked={logo} onChange={e => setLogo(e.target.checked)}/>确认 Logo 文件与印刷要求</label>
-    <button className="evidence" onClick={drawer}><BookOpen/>相关证据 {evidenceCount} 条<ArrowRight/></button>
-    <button className="primary wide" onClick={() => setTab('reply')}><EnvelopeSimple/>打开商务回复</button>
-    <div className="privacy"><ShieldCheck/><p><b>来源与数据说明</b><br/>询盘、产品匹配、证据与回复版本均来自 PostgreSQL；DEMO 资料均有标记。</p></div>
-  </aside>
-}
-
 function Import(props) {
   return <InquiryImportModal {...props}/>
 }
@@ -318,7 +302,13 @@ export function App() {
                   ? <Knowledge state={evidenceState} researchState={researchState} questions={questions} setQuestions={setQuestions} toast={pop} onOpenDrawer={() => setDrawer(true)} zhihuEnabled={zhihuEnabled} setZhihuEnabled={setZhihuEnabled}/>
                   : <Reply state={communicationState} evidence={evidenceState.evidence} insights={evidenceState.insights} toast={pop}/>}
       </main>
-      <Actions setTab={setTab} drawer={() => setDrawer(true)} evidenceCount={evidenceState.evidence.length} current={current}/>
+      <ActionsPanel
+        inquiryId={active}
+        insights={evidenceState.insights}
+        evidenceCount={evidenceState.evidence.length}
+        onOpenEvidence={() => setDrawer(true)}
+        onOpenReply={() => setTab('reply')}
+      />
     </div>
     {importing && <Import close={refresh => {setImporting(false); if (refresh) load(active)}} done={created => {setImporting(false); setTab('snapshot'); load(created.id)}} toast={pop}/>}
     {drawer && <EvidenceDrawer evidence={evidenceState.evidence} insights={evidenceState.insights} onClose={() => setDrawer(false)}/>}
