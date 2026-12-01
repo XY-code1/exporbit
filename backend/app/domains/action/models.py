@@ -40,7 +40,7 @@ class BusinessAction(Base):
     )
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     inquiry_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("inquiries.id", ondelete="CASCADE"), index=True
+        UUID(as_uuid=True), ForeignKey("inquiries.id", ondelete="CASCADE")
     )
     insight_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("insights.id", ondelete="RESTRICT"), index=True

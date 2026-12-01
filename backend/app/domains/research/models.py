@@ -58,13 +58,14 @@ class BusinessQuestion(Base):
         CheckConstraint(f"status IN ({_QUESTION_STATUSES_SQL})", name="ck_business_questions_status"),
         CheckConstraint("origin IN ('AI','HUMAN')", name="ck_business_questions_origin"),
         CheckConstraint("length(trim(text)) > 0", name="ck_business_questions_text_not_empty"),
+        Index("ix_business_questions_inquiry", "inquiry_id"),
         Index("ix_business_questions_inquiry_status", "inquiry_id", "status"),
         Index("ix_business_questions_inquiry_sort", "inquiry_id", "sort_order"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     inquiry_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("inquiries.id", ondelete="CASCADE"), index=True
+        UUID(as_uuid=True), ForeignKey("inquiries.id", ondelete="CASCADE")
     )
     text: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), default="OPEN")
@@ -85,12 +86,13 @@ class ResearchRun(Base):
         CheckConstraint("provider_count >= 0", name="ck_research_runs_provider_count"),
         CheckConstraint("succeeded_count >= 0", name="ck_research_runs_succeeded_count"),
         CheckConstraint("failed_count >= 0", name="ck_research_runs_failed_count"),
+        Index("ix_research_runs_inquiry", "inquiry_id"),
         Index("ix_research_runs_inquiry_created", "inquiry_id", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     inquiry_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("inquiries.id", ondelete="CASCADE"), index=True
+        UUID(as_uuid=True), ForeignKey("inquiries.id", ondelete="CASCADE")
     )
     # Keep the run even if its question is deleted: the history explains what
     # was asked at the time.
@@ -130,12 +132,13 @@ class DiscoveryCandidate(Base):
         # A candidate may only be promoted once.
         UniqueConstraint("evidence_id", name="uq_discovery_candidates_evidence"),
         Index("ix_discovery_candidates_run", "run_id", "created_at"),
+        Index("ix_discovery_candidates_inquiry", "inquiry_id"),
         Index("ix_discovery_candidates_inquiry_state", "inquiry_id", "state"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     inquiry_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("inquiries.id", ondelete="CASCADE"), index=True
+        UUID(as_uuid=True), ForeignKey("inquiries.id", ondelete="CASCADE")
     )
     run_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("research_runs.id", ondelete="SET NULL"), nullable=True

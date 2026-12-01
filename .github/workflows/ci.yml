@@ -66,6 +66,12 @@ jobs:
         working-directory: backend
         run: alembic current --verbose
 
+      - name: Verify ORM models match the migrations
+        working-directory: backend
+        # Fails if autogenerate would emit any operation, i.e. a model declares
+        # an index/column/constraint that no migration creates (or vice versa).
+        run: alembic check
+
       - name: Backend tests (strict, no skips permitted)
         working-directory: backend
         run: |
