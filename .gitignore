@@ -56,3 +56,6 @@ prototype/source-option-*.png
 Thumbs.db
 desktop.ini
 
+
+# 构建产物（Docker 内生成，不入库）
+backend/frontend/

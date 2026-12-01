@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     zhihu_timeout_seconds: float = 30.0
     zhihu_max_retries: int = 2
 
+    # 演示数据：启动时预置一条完整故事线（比赛评审用）。默认关闭。
+    seed_demo_data: bool = False
+    # 前端静态目录（Docker 镜像里是 /app/frontend）。为空则用 backend/frontend。
+    frontend_static_dir: str | None = None
+
     # Purpose-scoped extraction defaults (overridable via env)
     extraction_temperature: float = 0.0
     extraction_max_tokens: int = 1500

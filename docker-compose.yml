@@ -5,17 +5,36 @@ services:
       POSTGRES_DB: exporbit
       POSTGRES_USER: exporbit
       POSTGRES_PASSWORD: exporbit_dev
-    ports:
-      - "5432:5432"
+    volumes:
+      - exporbit_postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U exporbit -d exporbit"]
       interval: 2s
       timeout: 3s
       retries: 20
-    volumes:
-      - exporbit_postgres:/var/lib/postgresql/data
-      - ./scripts/init-test-database.sql:/docker-entrypoint-initdb.d/01-test-database.sql:ro
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://exporbit:exporbit_dev@postgres:5432/exporbit
+      # 比赛演示数据（固定的一条完整故事线）。不需要就设为 false。
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      # 服务端密钥：只在这里给，不要写进仓库或前端。
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      ZHIHU_ACCESS_SECRET: ${ZHIHU_ACCESS_SECRET:-}
+      FILE_STORAGE_PATH: /app/uploads
+    ports:
+      - "8010:8010"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8010/health').status==200 else 1)\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
 volumes:
   exporbit_postgres:
-
