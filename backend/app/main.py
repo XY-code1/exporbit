@@ -1,8 +1,13 @@
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -17,9 +22,25 @@ from app.api.products import router as products_router
 from app.api.research import router as research_router
 from app.core.config import settings
 from app.core.errors import AppError, app_error_handler
-from app.infrastructure.database import engine
+from app.infrastructure.database import SessionLocal, engine
 
-app = FastAPI(title="Exporbit API", version="0.1.0")
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # 演示数据只影响本地/评审环境；失败不阻止启动。
+    if settings.seed_demo_data:
+        try:
+            from app.bootstrap_demo import seed_demo_data
+
+            seed_demo_data(SessionLocal)
+        except Exception:  # noqa: BLE001 - 演示数据不应阻断服务启动
+            logger.exception("demo data seeding failed")
+    yield
+
+
+app = FastAPI(title="Exporbit API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 app.add_exception_handler(AppError, app_error_handler)
 
@@ -51,3 +72,26 @@ app.include_router(research_router, prefix="/api/v1")
 app.include_router(communications_router, prefix="/api/v1")
 app.include_router(actions_router, prefix="/api/v1")
 
+
+# ---- 前端静态资源（Docker 一体镜像）-------------------------------------
+# 仅当构建产物存在时启用；本地 `npm run dev` 不受影响。
+_FRONTEND_DIR = (
+    Path(settings.frontend_static_dir)
+    if settings.frontend_static_dir
+    else Path(__file__).resolve().parents[1] / "frontend"
+)
+if _FRONTEND_DIR.is_dir():
+    _assets = _FRONTEND_DIR / "assets"
+    if _assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=_assets), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def _spa(full_path: str):
+        if full_path.startswith("api/") or full_path in {"health", "docs", "openapi.json"}:
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=404)
+        target = _FRONTEND_DIR / full_path
+        if full_path and target.is_file():
+            return FileResponse(target)
+        return FileResponse(_FRONTEND_DIR / "index.html")
