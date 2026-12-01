@@ -39,6 +39,19 @@ class InquiryRepository:
     def get(self, inquiry_id: UUID) -> Inquiry | None:
         return self.session.scalar(select(Inquiry).options(joinedload(Inquiry.customer)).where(Inquiry.id == inquiry_id))
 
+    def get_for_update(self, inquiry_id: UUID) -> Inquiry | None:
+        """Fresh copy of the row under `SELECT ... FOR UPDATE`.
+
+        `populate_existing` overwrites any stale instance already in the
+        identity map, so read-modify-write sees the latest committed state.
+        """
+        return self.session.scalar(
+            select(Inquiry)
+            .where(Inquiry.id == inquiry_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
     def list(
         self,
         query: str | None,

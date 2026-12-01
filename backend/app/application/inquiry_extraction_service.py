@@ -78,6 +78,11 @@ class InquiryExtractionService:
             raise AppError("INQUIRY_NOT_FOUND", "Inquiry not found", 404, {"inquiry_id": str(inquiry_id)})
         if self.provider is None:
             raise AppError("PROVIDER_UNAVAILABLE", "Extraction provider is unavailable", 503)
+        raw_text = inquiry.raw_text
+        # End the read transaction before the (slow) LLM call so no connection
+        # sits "idle in transaction" for up to timeout x retries. Nothing has
+        # been written yet; expire_on_commit=False keeps attributes readable.
+        self.session.commit()
         started = time.perf_counter()
         data = None
         error_code = None
@@ -89,7 +94,7 @@ class InquiryExtractionService:
                 purpose="inquiry_extraction_v2",
                 messages=[
                     Message(role=MessageRole.SYSTEM, content=EXTRACTION_V2_PROMPT),
-                    Message(role=MessageRole.USER, content=inquiry.raw_text),
+                    Message(role=MessageRole.USER, content=raw_text),
                 ],
                 output_schema=StructuredInquiryExtraction,
                 model=model,
@@ -111,16 +116,23 @@ class InquiryExtractionService:
             completion_tokens=usage.completion_tokens if usage else 0,
             total_tokens=usage.total_tokens if usage else 0,
             latency_ms=int((time.perf_counter() - started) * 1000),
-            input_hash=hashlib.sha256(inquiry.raw_text.encode()).hexdigest(),
-            inquiry_id=inquiry.id, repair_used=False, attempts=attempts,
+            input_hash=hashlib.sha256(raw_text.encode()).hexdigest(),
+            inquiry_id=inquiry_id, repair_used=False, attempts=attempts,
         ))
         record = self.extractions.add(InquiryExtractionRecord(
-            inquiry_id=inquiry.id, llm_run_id=run.id,
+            inquiry_id=inquiry_id, llm_run_id=run.id,
             structured_data=data.model_dump(mode="json") if data else None,
             status="SUCCESS" if data else "FAILED", provider_code="deepseek",
             model=model, error_code=error_code,
         ))
         if data is not None:
+            # Re-read the inquiry under a row lock. A human may have edited
+            # fields while the LLM was running; merging into the stale copy
+            # read before the call would silently overwrite those HUMAN edits.
+            inquiry = self.inquiries.get_for_update(inquiry_id)
+            if inquiry is None:
+                self.session.rollback()
+                raise AppError("INQUIRY_NOT_FOUND", "Inquiry not found", 404, {"inquiry_id": str(inquiry_id)})
             # 成功抽取才更新询盘的字段视图；失败时保留既有事实与人工编辑
             # （docs/PROVIDER_DESIGN.md:31）。人工拥有的字段不被覆盖，
             # 原文与 revision 不受抽取影响。
@@ -130,6 +142,10 @@ class InquiryExtractionService:
                 inquiry.extracted_fields = merged
                 # JSONB 属性被整体替换时需显式标记，避免 ORM 漏掉脏检查。
                 flag_modified(inquiry, "extracted_fields")
+                # revision intentionally stays put: it versions human edits
+                # only. Human updates take the same row lock (see
+                # InquiryService.update), so the two writers serialize and each
+                # merges onto the other's committed field map.
                 # 审计归 AI：与人工修改区分开，便于回答"谁改的"。
                 self.audit.record(
                     action="EXTRACTION_APPLIED",

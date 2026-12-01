@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -22,8 +22,8 @@ class LLMRun(Base):
             "prompt_tokens >= 0 AND completion_tokens >= 0 AND total_tokens >= 0",
             name="ck_llm_runs_tokens_nonnegative",
         ),
-        Index("ix_llm_runs_purpose_created", "purpose", "created_at"),
-        Index("ix_llm_runs_inquiry_created", "inquiry_id", "created_at"),
+        Index("ix_llm_runs_purpose_created", "purpose", text("created_at DESC")),
+        Index("ix_llm_runs_inquiry_created", "inquiry_id", text("created_at DESC")),
     )
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     purpose: Mapped[str] = mapped_column(String(64))

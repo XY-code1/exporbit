@@ -22,7 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.infrastructure.database import Base
+from app.infrastructure.database import Base, optimistic_revision
 
 
 class Communication(Base):
@@ -33,12 +33,13 @@ class Communication(Base):
     )
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     inquiry_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("inquiries.id", ondelete="CASCADE"), index=True
+        UUID(as_uuid=True), ForeignKey("inquiries.id", ondelete="CASCADE")
     )
     purpose: Mapped[str] = mapped_column(String(64), default="澄清需求并推进报价")
     status: Mapped[str] = mapped_column(String(16), default="DRAFT")
     current_version_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     revision: Mapped[int] = mapped_column(Integer, default=1)
+    __mapper_args__ = optimistic_revision(revision)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -54,7 +55,7 @@ class CommunicationVersion(Base):
     )
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     communication_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("communications.id", ondelete="CASCADE"), index=True
+        UUID(as_uuid=True), ForeignKey("communications.id", ondelete="CASCADE")
     )
     version_number: Mapped[int] = mapped_column(Integer)
     language: Mapped[str] = mapped_column(String(16))

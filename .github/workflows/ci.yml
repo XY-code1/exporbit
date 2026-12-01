@@ -53,6 +53,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Audit backend dependencies
+        working-directory: backend
+        # pypdf / pillow / python-multipart parse untrusted uploads; a known
+        # vulnerability in a pinned version must fail the build.
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt
+
       - name: Create the test database
         run: |
           PGPASSWORD=exporbit_dev psql -h localhost -U exporbit -d exporbit \
@@ -65,6 +73,12 @@ jobs:
       - name: Verify the migration head
         working-directory: backend
         run: alembic current --verbose
+
+      - name: Verify ORM models match the migrations
+        working-directory: backend
+        # Fails if autogenerate would emit any operation, i.e. a model declares
+        # an index/column/constraint that no migration creates (or vice versa).
+        run: alembic check
 
       - name: Backend tests (strict, no skips permitted)
         working-directory: backend
@@ -96,6 +110,10 @@ jobs:
 
       - name: Install prototype dependencies
         run: npm ci
+
+      - name: Audit runtime dependencies
+        # Runtime (shipped) dependencies only; dev tooling is tracked separately.
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Extraction state tests
         run: npm run test:extractions

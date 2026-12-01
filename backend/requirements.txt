@@ -1,17 +1,17 @@
-fastapi==0.115.6
-uvicorn[standard]==0.34.0
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
 pydantic-settings==2.7.1
 SQLAlchemy==2.0.36
 alembic==1.14.0
-psycopg[binary]==3.2.3
-pytest==8.3.4
+psycopg[binary]==3.3.9
+pytest==9.2.0
 httpx==0.28.1
-python-multipart==0.0.20
+python-multipart==0.0.34
 
 # Document parsing (POC-03). All local, license-checked for commercial use.
-pdfplumber==0.11.4
-pypdf==5.1.0
-pillow==11.1.0
+pdfplumber==0.11.11
+pypdf==7.2.0
+pillow==13.0.0
 rapidocr==3.10.0
 onnxruntime==1.32.0
 

@@ -17,7 +17,7 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, St
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.infrastructure.database import Base
+from app.infrastructure.database import Base, optimistic_revision
 
 # Background fields the MVP tracks. Deliberately small: each one must be
 # displayable with a source and a status (spec E.2).
@@ -73,11 +73,12 @@ class CustomerProfile(Base):
         CheckConstraint(f"risk_assessment IN ({_ASSESSMENT_SQL})", name="ck_customer_profiles_risk_assessment"),
         CheckConstraint("entity_candidates_count >= 0", name="ck_customer_profiles_candidates_nonnegative"),
         Index("ix_customer_profiles_customer", "customer_id"),
+        Index("ix_customer_profiles_inquiry", "inquiry_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     inquiry_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("inquiries.id", ondelete="CASCADE"), index=True
+        UUID(as_uuid=True), ForeignKey("inquiries.id", ondelete="CASCADE")
     )
     customer_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("customers.id", ondelete="SET NULL"), nullable=True
@@ -92,6 +93,7 @@ class CustomerProfile(Base):
     entity_candidates: Mapped[list] = mapped_column(JSONB, default=list)
     entity_candidates_count: Mapped[int] = mapped_column(Integer, default=0)
     revision: Mapped[int] = mapped_column(Integer, default=1)
+    __mapper_args__ = optimistic_revision(revision)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -118,7 +120,7 @@ class CustomerRiskSignal(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     profile_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("customer_profiles.id", ondelete="CASCADE"), index=True
+        UUID(as_uuid=True), ForeignKey("customer_profiles.id", ondelete="CASCADE")
     )
     category: Mapped[str] = mapped_column(String(32))
     severity: Mapped[str] = mapped_column(String(16), default="ATTENTION")
