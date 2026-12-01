@@ -87,9 +87,15 @@ class InquiryService:
         if not payload:
             return self.get(inquiry_id)
 
-        inquiry = self._require(inquiry_id)
-        # Optimistic concurrency: compare in Python but let the UPDATE below
-        # re-check the revision, so a concurrent writer still loses.
+        # Lock the row and read the latest committed state. AI extraction
+        # merges into extracted_fields under the same lock without bumping
+        # revision, so an unlocked read here could write back a stale field map
+        # and drop AI results committed in between.
+        inquiry = self.repo.get_for_update(inquiry_id)
+        if inquiry is None:
+            raise AppError("INQUIRY_NOT_FOUND", "Inquiry not found", 404, {"inquiry_id": str(inquiry_id)})
+        # Optimistic concurrency: fail fast here; the mapper's version_id_col
+        # (optimistic_revision) also puts `WHERE revision = ...` on the UPDATE.
         if inquiry.revision != expected_revision:
             raise AppError(
                 "REVISION_CONFLICT",

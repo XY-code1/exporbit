@@ -24,7 +24,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.infrastructure.database import Base
+from app.infrastructure.database import Base, optimistic_revision
 
 
 class Product(Base):
@@ -44,6 +44,7 @@ class Product(Base):
     status: Mapped[str] = mapped_column(String(16), default="ACTIVE")
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     revision: Mapped[int] = mapped_column(Integer, default=1)
+    __mapper_args__ = optimistic_revision(revision)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -76,5 +77,6 @@ class InquiryProductMatch(Base):
     origin: Mapped[str] = mapped_column(String(16), default="AI")
     confirmed_by: Mapped[str | None] = mapped_column(String(80))
     revision: Mapped[int] = mapped_column(Integer, default=1)
+    __mapper_args__ = optimistic_revision(revision)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

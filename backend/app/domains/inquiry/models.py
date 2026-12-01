@@ -5,7 +5,7 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, St
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.infrastructure.database import Base
+from app.infrastructure.database import Base, optimistic_revision
 
 
 class Customer(Base):
@@ -17,6 +17,7 @@ class Customer(Base):
     profile: Mapped[dict] = mapped_column(JSONB, default=dict)
     status: Mapped[str] = mapped_column(String(32), default="ACTIVE")
     revision: Mapped[int] = mapped_column(Integer, default=1)
+    __mapper_args__ = optimistic_revision(revision)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -40,6 +41,7 @@ class Inquiry(Base):
     extracted_fields: Mapped[dict] = mapped_column(JSONB, default=dict)
     content_hash: Mapped[str] = mapped_column(String(64))
     revision: Mapped[int] = mapped_column(Integer, default=1)
+    __mapper_args__ = optimistic_revision(revision)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     customer: Mapped[Customer | None] = relationship()

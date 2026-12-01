@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.api.actions import router as actions_router
 from app.api.communications import router as communications_router
@@ -27,6 +28,14 @@ app.add_exception_handler(AppError, app_error_handler)
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(request: Request, exc: RequestValidationError):
     return JSONResponse(status_code=422, content=jsonable_encoder({"error": {"code": "VALIDATION_ERROR", "message": "Request validation failed", "details": {"errors": exc.errors()}, "request_id": request.headers.get("X-Request-ID")}}))
+
+
+@app.exception_handler(StaleDataError)
+async def stale_data_handler(request: Request, exc: StaleDataError):
+    # Raised when an optimistic-locked UPDATE matched zero rows: another
+    # request changed the row after it was read. Must win over the generic
+    # SQLAlchemyError -> 503 mapping below (Starlette resolves handlers by MRO).
+    return JSONResponse(status_code=409, content={"error": {"code": "REVISION_CONFLICT", "message": "The record was modified by another request", "details": {}, "request_id": request.headers.get("X-Request-ID")}})
 
 
 @app.exception_handler(SQLAlchemyError)
