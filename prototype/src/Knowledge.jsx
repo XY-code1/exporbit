@@ -86,12 +86,17 @@ export function Knowledge({state, researchState, questions, setQuestions, toast,
   }
 
   return <section className="screen">
-    <Title cn="知识研究" en="Knowledge Intelligence" sub="从业务问题到证据、洞察与行动">
+    <Title cn="知识研究" en="Knowledge Intelligence" sub="从业务问题到证据、洞察与行动"/>
+    <div className="zhihucard">
+      <div className="zhihuinfo">
+        <b><span className="zhihulogo">知</span> 知乎官方开放平台</b>
+        <p>站内搜索 + 全网搜索，为买家习惯、合规要求与市场情报提供真实来源；结果经人工确认后进入证据链。</p>
+      </div>
       <label className="toggle">
         <input type="checkbox" checked={zhihuEnabled} onChange={e => setZhihuEnabled(e.target.checked)}/>
-        <i/>知乎实时搜索（LIVE）
+        <i/>使用实时来源
       </label>
-    </Title>
+    </div>
     <div className="demobanner">
       <Warning/>
       <b>来源边界</b> {

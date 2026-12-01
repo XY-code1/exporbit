@@ -38,3 +38,29 @@
 .candidateactions{display:inline-flex;gap:7px}
 .candidateactions .primary,.candidateactions .secondary{padding:7px 11px;font-size:12px}
 .qadd .primary{white-space:nowrap}
+
+/* ---- 知乎官方能力标识 ---- */
+.zhihulogo{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:4px;background:#0066ff;color:#fff;font-size:10px;font-weight:700;font-style:normal}
+.zhihubadge{display:flex;align-items:center;gap:7px;border:1px solid #cfe0ff;background:#f2f7ff;color:#0b4bb8;border-radius:999px;padding:5px 11px;font-size:11px;font-weight:600}
+.zhihubadge .sub{color:var(--muted);font-weight:500;font-size:10px}
+.zhihubadge:hover{background:#e6f0ff}
+.zhihucard{display:flex;align-items:center;justify-content:space-between;gap:14px;border:1px solid #cfe0ff;background:#f7faff;border-radius:8px;padding:12px 14px;margin-bottom:12px}
+.zhihuinfo b{display:flex;align-items:center;gap:6px;font-size:13px}
+.zhihuinfo p{margin:5px 0 0;font-size:11px;color:var(--muted);line-height:1.6}
+
+/* ---- 首次引导 ---- */
+.onboardcard{width:660px}
+.onboardsteps{display:grid;gap:9px;margin:16px 0}
+.onboardstep{display:flex;gap:11px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:11px 13px}
+.onboardstep svg{color:var(--blue);font-size:19px;flex:none;margin-top:2px}
+.onboardstep b{font-size:13px}
+.onboardstep p{margin:4px 0 0;font-size:12px;color:var(--muted);line-height:1.6}
+.onboardzhihu{display:flex;flex-direction:column;gap:5px;background:#f2f7ff;border:1px solid #cfe0ff;border-radius:8px;padding:11px 13px;margin-bottom:14px}
+.onboardzhihu b{display:flex;align-items:center;gap:6px;font-size:12px;color:#0b4bb8}
+.onboardzhihu p{margin:0;font-size:11px;color:var(--muted);line-height:1.6}
+
+/* ---- 空状态快速开始 ---- */
+.quickstart{display:flex;gap:18px;align-items:center;text-align:left;margin:18px auto 0;max-width:520px}
+.quickstart .primary{flex:none}
+.quickstart ol{margin:0;padding-left:18px;font-size:12px;color:var(--muted);line-height:1.9}
+.quickstart ol b{color:#26324a}
