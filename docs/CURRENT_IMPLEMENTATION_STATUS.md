@@ -35,7 +35,7 @@ Environment: Linux sandbox, PostgreSQL 16.2, Python 3.10 venv. CI uses Python 3.
 
 | Stage | Status | Note |
 |---|---|---|
-| 0 — Architecture / POC gate | `VERIFIED` | closed 2026-11-18; all POC reports pass except Zhihu LIVE (NO-GO) |
+| 0 — Architecture / POC gate | `VERIFIED` | closed 2026-11-18; POC reports pass. Zhihu NO-GO 已被 S3 官方能力取代 |
 | 1 — Inquiry Foundation | `VERIFIED` | A1–A6, Snapshot, pagination, file retry, evidence writes all closed |
 | 2 — Product & Customer Intelligence | `PARTIAL` | matching/customer done; cross-inquiry view, multi-product matching, entity candidates outstanding |
 | 3 — Knowledge & Evidence | `VERIFIED` | questions/runs/candidates + single-source isolation |
@@ -84,8 +84,8 @@ Note: A6 is HTTP-level, not browser-driven. There is no Playwright/Cypress harne
 | Per-provider results + single-source isolation | `VERIFIED` | `test_research_runs` 17 |
 | `discovery_candidates` human-promotion gate | `VERIFIED` | `decide_candidate`; unique `evidence_id` |
 | DEMO flag DB-enforced end-to-end | `VERIFIED` | `is_demo = (provider_mode='DEMO')`; `test_demo_results_keep_machine_flag_end_to_end` |
-| Zhihu NO-GO honoured | `VERIFIED` | see §8 |
-| Only `zhihu_demo` runnable | confirmed | `RESEARCH_PROVIDERS` |
+| Zhihu LIVE integrated (S3) | `TESTED` | `providers/knowledge/zhihu.py`; `test_zhihu_live_provider` 9 |
+| `zhihu_live` + `global_search` runnable | confirmed | `RESEARCH_PROVIDERS` |
 | Research execution model | synchronous | `await adapter.fetch` in request; no queue |
 | Async task queue | `NOT_STARTED` | deliberately deferred; needs a decision record first |
 
@@ -117,13 +117,18 @@ Note: A6 is HTTP-level, not browser-driven. There is no Playwright/Cypress harne
 | CI workflow | `VERIFIED` | `.github/workflows/ci.yml`; runs `46407143460` (`6a1de1c`), `46407244529` (`be6b042`), `46423267831`/`46423193410` (`b696fcd`), `46423510969` (`a53cce4`) all `completed/success` |
 | Production auth/tenant decision | `BLOCKED` | undecided in `docs/DEVELOPMENT_ROADMAP.md`「未决策与风险」 |
 
-## 8. Zhihu Status (`VERIFIED`, NO-GO maintained)
+## 8. Zhihu Status (`TESTED`, LIVE integrated for S3)
+
+> 2026-12-01：S3 黑客松提供官方开放平台 + Access Secret + HTTP API，原 NO-GO 前提消失。
+> 见 `docs/ZHIHU_LIVE_DECISION_S3.md`。下表描述**当前**状态。
 
 | Control | Location | State |
 |---|---|---|
-| `zhihu_live` seeded `PLANNED` / disabled | `providers/knowledge/fixtures.py:122-128` | ✅ |
-| Capture whitelist only `zhihu_demo` | `api/evidence.py:35-37` | ✅ |
-| Research providers only `zhihu_demo` | `application/research_service.py:50-52` | ✅ |
+| `zhihu_live` / `global_search` seeded LIVE, enabled | `providers/knowledge/fixtures.py` | ✅ |
+| `zhihu_direct_answer` seeded PLANNED / disabled | `providers/knowledge/fixtures.py` | ✅ |
+| Capture whitelist unchanged (Provider 输出仍走 candidate 闸门) | `api/evidence.py` | ✅ |
+| Research providers: `zhihu_demo` + `zhihu_live` + `global_search` | `application/research_service.py` | ✅ |
+| Secret server-side only, never in errors/logs | `providers/knowledge/zhihu.py` | ✅ |
 | Non-adapter provider rejected | `api/evidence.py:138-145` | ✅ |
 | `is_demo` DB constraint | `domains/evidence/models.py:45` | ✅ |
 | UI labels DEMO | `prototype/src/Knowledge.jsx` | ✅ |

@@ -1,5 +1,10 @@
 # Zhihu S3 Integration — POC Plan
 
+> **状态更新（2026-12-01）**：官方已提供开放平台、Access Secret 申请入口、
+> HTTP API 协议与 `zhihu-cli` Skill，§2 的「无官方资料」前提不再成立。
+> LIVE 已按 `docs/ZHIHU_LIVE_DECISION_S3.md` 接入（`zhihu_live` + `global_search`）。
+> 本文件保留为决策过程记录。
+
 - Date: 2026-11-30
 - Status of this document: **preparation only. No implementation authorized.**
 - Standing decision: **NO-GO for LIVE** (`docs/ZHIHU_PROVIDER_DECISION.md`, 2026-11-18)

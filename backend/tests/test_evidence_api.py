@@ -42,10 +42,13 @@ def test_providers_are_listed_with_mode_and_no_secrets(client):
     assert response.status_code == 200
     items = response.json()["items"]
     by_code = {item["code"]: item for item in items}
-    assert {"fixture_live", "zhihu_demo", "manual_import", "zhihu_live"} <= set(by_code)
+    assert {"fixture_live", "zhihu_demo", "manual_import", "zhihu_live", "global_search"} <= set(by_code)
     assert by_code["zhihu_demo"]["mode"] == "DEMO"
-    assert by_code["zhihu_live"]["mode"] == "PLANNED"
-    assert by_code["zhihu_live"]["enabled"] is False
+    # 官方开放平台接入后，zhihu_live / global_search 是真实 LIVE 源
+    assert by_code["zhihu_live"]["mode"] == "LIVE"
+    assert by_code["zhihu_live"]["enabled"] is True
+    assert by_code["global_search"]["mode"] == "LIVE"
+    assert by_code["zhihu_direct_answer"]["mode"] == "PLANNED"
     assert set(items[0]) == {"code", "category", "display_name", "mode", "enabled", "last_health_status"}
 
 

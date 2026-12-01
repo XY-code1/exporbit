@@ -122,7 +122,21 @@ PROVIDER_SEEDS: tuple[dict, ...] = (
     {
         "code": "zhihu_live",
         "category": "ZHIHU",
-        "display_name": "知乎实时来源（PLANNED，未启用）",
+        "display_name": "知乎站内搜索（LIVE，官方开放平台）",
+        "mode": "LIVE",
+        "enabled": True,
+    },
+    {
+        "code": "global_search",
+        "category": "OVERSEAS",
+        "display_name": "全网搜索（LIVE，官方开放平台）",
+        "mode": "LIVE",
+        "enabled": True,
+    },
+    {
+        "code": "zhihu_direct_answer",
+        "category": "ZHIHU",
+        "display_name": "知乎直答（PLANNED，未实现）",
         "mode": "PLANNED",
         "enabled": False,
     },

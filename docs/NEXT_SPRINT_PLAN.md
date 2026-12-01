@@ -41,6 +41,13 @@
 - `/summary`：每个产品的询盘数、MATCH/MISMATCH/UNKNOWN 分布、确认状态分布、主选数、逐维度缺口（match/mismatch/unknown）、`focus_dimensions`（按缺口排序，指出要补 MOQ/认证/交付能力）。
 - `/demand-themes`：跨询盘反复出现的规格项、认证要求、定制要求、目标市场；只统计 `CONFIRMED`/`INFERRED`，扫描**全部** `products[]`（不受 `products[0]` 限制）。
 
+### 阶段 3 扩展 —— 知乎 LIVE（S3 黑客松）
+
+| 任务 | 状态 | 说明 |
+|---|---|---|
+| 知乎 LIVE 接入（`zhihu_live` + `global_search`） | `TESTED` | 官方开放平台；需 `ZHIHU_ACCESS_SECRET`，见 `docs/ZHIHU_LIVE_DECISION_S3.md` |
+| 直答 / 热榜 / 问题发现 | `NOT_STARTED` | 已在注册表登记为 PLANNED |
+
 ### 阶段 4 Action 闭环
 
 详见 `docs/STAGE_4_IMPLEMENTATION_PLAN.md`。

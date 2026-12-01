@@ -89,15 +89,20 @@ export function Knowledge({state, researchState, questions, setQuestions, toast,
     <Title cn="知识研究" en="Knowledge Intelligence" sub="从业务问题到证据、洞察与行动">
       <label className="toggle">
         <input type="checkbox" checked={zhihuEnabled} onChange={e => setZhihuEnabled(e.target.checked)}/>
-        <i/>知乎演示数据源
+        <i/>知乎实时搜索（LIVE）
       </label>
     </Title>
     <div className="demobanner">
       <Warning/>
-      <b>来源边界</b> 知乎实时接入为 NO-GO；当前仅使用标记为 DEMO 的演示来源与手工导入证据。
+      <b>来源边界</b> {
+        zhihuEnabled
+          ? '当前使用知乎开放平台真实搜索（消耗账号额度）；未配置 Access Secret 或额度耗尽时，该来源会被记为不可用并保留其余结果。'
+          : '当前使用标记为 DEMO 的演示来源，仅用于演示流程，不代表实时结果。'
+      }
     </div>
     {error && <div className="formerror" role="alert"><Warning/>{error}<button className="textbutton" onClick={reload}>重试</button></div>}
-    {researchState && <ResearchPanel state={researchState} toast={toast}/>}
+    {researchState && <ResearchPanel state={researchState} toast={toast}
+      providerCodes={zhihuEnabled ? ['zhihu_live', 'global_search'] : ['zhihu_demo']}/>}
     <Block title={`证据列表 · ${evidence.length} 条`} extra={<button onClick={onOpenDrawer}>查看证据抽屉</button>}/>
     {evidence.length === 0
       ? <div className="empty"><BookOpen/><h3>尚无证据</h3><p>执行研究或手工导入证据，证据会保存快照与来源信息。</p></div>

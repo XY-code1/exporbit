@@ -42,13 +42,17 @@ from app.domains.research.schemas import (
     ResearchRunRequest,
 )
 from app.providers.knowledge import DemoZhihuProvider
+from app.providers.knowledge.zhihu import ZhihuGlobalSearchProvider, ZhihuSearchProvider
 from app.providers.knowledge.contracts import KnowledgeProvider, KnowledgeProviderError, ProviderMode
 
-# Only adapters that actually exist may run. `zhihu_live` is absent on purpose:
-# it is PLANNED and the LIVE decision is NO-GO (docs/ZHIHU_PROVIDER_DECISION.md).
-# `fixture_live` is synthetic POC data and is not exposed through the API.
+# Only adapters that actually exist may run. `zhihu_live` and `global_search`
+# are real adapters backed by the official Zhihu open platform (see
+# docs/ZHIHU_LIVE_DECISION_S3.md). `fixture_live` is synthetic POC data and is
+# deliberately absent: it is not a real external integration.
 RESEARCH_PROVIDERS: dict[str, type] = {
     "zhihu_demo": DemoZhihuProvider,
+    "zhihu_live": ZhihuSearchProvider,
+    "global_search": ZhihuGlobalSearchProvider,
 }
 
 
