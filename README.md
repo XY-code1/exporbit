@@ -510,7 +510,7 @@ This diagram represents the intended architecture. Actual implementation status 
 | DeepSeek 结构化抽取（含 V2 业务接入） | PASS | `outputs/POC_02_VALIDATION_REPORT.md`、`outputs/POC_02_V2_VALIDATION_REPORT.md` |
 | PDF/图片/EML 解析 | PASS | `outputs/POC_03_VALIDATION_REPORT.md` |
 | Evidence Provenance | PASS | `outputs/POC_05_VALIDATION_REPORT.md` |
-| 知乎 LIVE 获取 | NO-GO，保留 DEMO + 手工导入 | `docs/ZHIHU_PROVIDER_DECISION.md` |
+| 知乎 LIVE 获取 | **已接入**（官方开放平台，S3 黑客松） | `docs/ZHIHU_LIVE_DECISION_S3.md` |
 
 ### 运行测试
 
@@ -554,9 +554,9 @@ cd backend && pytest
 - **阶段 4**：Action 数据模型 / API / 前端（`docs/STAGE_4_IMPLEMENTATION_PLAN.md`）
 - **阶段 2 收尾**：跨询盘产品缺口视图；多产品需求匹配；同名主体候选
 - **阶段 5**：认证与租户隔离、全栈部署、备份恢复演练、日志脱敏与监控
-- 知乎实时接入（维持 NO-GO）、真实海外搜索与官方来源接入
+- ~~知乎实时接入~~ 已接入；官方来源接入（直答/热榜/问题发现）仍可做
 
-> 已知限制：研究目前只接入 `zhihu_demo` 一个可执行源；研究为同步执行；`actor_id` 仍是固定本地用户；前端仍为 `prototype/`（JSX）。详见 `docs/CURRENT_IMPLEMENTATION_STATUS.md`。
+> 已知限制：研究已接入知乎官方实时搜索（需 `ZHIHU_ACCESS_SECRET`），未配置时该源显式不可用；研究为同步执行；`actor_id` 仍是固定本地用户；前端仍为 `prototype/`（JSX）。详见 `docs/CURRENT_IMPLEMENTATION_STATUS.md`。
 >
 > **安全提示：当前没有认证与租户隔离，不得将服务暴露到公网。**
 

@@ -211,7 +211,7 @@ def test_provider_outage_is_isolated_and_recorded_as_partial_failure(client, mon
 
     run = client.post(
         f'/api/v1/inquiries/{inquiry["id"]}/research-runs',
-        json={"query": "德国客户首次报价前需确认什么？"},
+        json={"query": "德国客户首次报价前需确认什么？", "provider_codes": ["zhihu_demo"]},
     )
     assert run.status_code == 200
     body = run.json()
@@ -275,11 +275,11 @@ def test_partial_success_is_not_reported_as_success(client, monkeypatch):
 
 
 def test_planned_provider_is_skipped_not_executed(client):
-    """zhihu_live 为 PLANNED：记 SKIPPED，绝不出网。"""
+    """已登记但无适配器的 Provider：记 SKIPPED，绝不出网。"""
     inquiry = _create(client)
     run = client.post(
         f'/api/v1/inquiries/{inquiry["id"]}/research-runs',
-        json={"query": "研究问题", "provider_codes": ["zhihu_live"]},
+        json={"query": "研究问题", "provider_codes": ["fixture_live"]},
     )
     assert run.status_code == 200
     body = run.json()
@@ -290,13 +290,15 @@ def test_planned_provider_is_skipped_not_executed(client):
     assert body["candidates"] == []
 
 
-def test_zhihu_live_is_not_executable_in_code(client):
-    """决议的代码级保障：zhihu_live 不在可执行适配器表里。"""
+def test_live_adapters_are_executable_and_fixtures_are_not(client):
+    """官方开放平台适配器在册；合成 fixture 绝不可执行。"""
     from app.application.research_service import RESEARCH_PROVIDERS
 
-    assert "zhihu_live" not in RESEARCH_PROVIDERS
-    assert "fixture_live" not in RESEARCH_PROVIDERS
+    assert "zhihu_live" in RESEARCH_PROVIDERS
+    assert "global_search" in RESEARCH_PROVIDERS
     assert "zhihu_demo" in RESEARCH_PROVIDERS
+    assert "fixture_live" not in RESEARCH_PROVIDERS
+    assert "zhihu_direct_answer" not in RESEARCH_PROVIDERS
 
 
 # --- DEMO 标记与数据边界 -------------------------------------------------

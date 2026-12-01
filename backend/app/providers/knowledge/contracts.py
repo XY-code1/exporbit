@@ -30,6 +30,8 @@ class ProviderMode(str, Enum):
 class KnowledgeErrorCode(str, Enum):
     UNAVAILABLE = "PROVIDER_UNAVAILABLE"
     NOT_FOUND = "PROVIDER_NOT_FOUND"
+    AUTH = "PROVIDER_AUTH_FAILED"
+    RATE_LIMIT = "PROVIDER_RATE_LIMITED"
 
 
 class KnowledgeProviderError(Exception):

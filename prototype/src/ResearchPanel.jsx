@@ -16,7 +16,7 @@ const RUN_STATUS_TONE = {SUCCESS: 'green', PARTIAL_SUCCESS: 'amber', FAILED: 're
  * - 待确认候选（candidate）还不是证据，需要人做决定；
  * - 只有接受之后才进入证据链。
  */
-export function ResearchPanel({state, toast}) {
+export function ResearchPanel({state, toast, providerCodes}) {
   const {questions, runs, candidates, loading, researching, error, reload, addQuestion, removeQuestion, research, decide} = state
   const [newQuestion, setNewQuestion] = useState('')
   const [busy, setBusy] = useState('')
@@ -34,7 +34,7 @@ export function ResearchPanel({state, toast}) {
 
   const runResearch = async questionId => {
     setBusy('research')
-    const run = await research({question_id: questionId})
+    const run = await research({question_id: questionId, provider_codes: providerCodes || []})
     if (run) {
       if (run.status === 'SUCCESS') toast?.(`研究完成，产生 ${run.candidates.length} 条待确认候选`)
       else if (run.status === 'PARTIAL_SUCCESS') toast?.(`部分来源失败：成功 ${run.succeeded_count} 个、失败 ${run.failed_count} 个`)

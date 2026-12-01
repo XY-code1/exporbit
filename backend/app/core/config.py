@@ -19,6 +19,13 @@ class Settings(BaseSettings):
     deepseek_timeout_seconds: float = 60.0
     deepseek_max_retries: int = 2
 
+    # Zhihu open platform (server-side only; never returned by the API or logged).
+    # Apply at https://developer.zhihu.com/profile -> Access Secret.
+    zhihu_access_secret: str | None = None
+    zhihu_base_url: str = "https://developer.zhihu.com"
+    zhihu_timeout_seconds: float = 30.0
+    zhihu_max_retries: int = 2
+
     # Purpose-scoped extraction defaults (overridable via env)
     extraction_temperature: float = 0.0
     extraction_max_tokens: int = 1500
