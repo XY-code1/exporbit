@@ -1,7 +1,7 @@
 # Exporbit — Current Implementation Status
 
 - Date: 2026-11-30
-- Audited commit: `6a1de1cc049330a3a779d9f52dc4a5d1dd5808df` (`main`, merge of PR #3)
+- Audited commit: `6a1de1cc049330a3a779d9f52dc4a5d1dd5808df` (`main`, merge of PR #3). The audit documents were merged as PR #5; `main` is now `a53cce4` (docs-only merge, no code change).
 - Audit type: code-evidence audit + executed test/migration run
 - Method: every classification below is derived from reading backend source, frontend source, migrations, API routes and tests, plus an actual local run. Documentation claims were treated as **claims to be verified**, never as evidence.
 - Supersedes: the `2c8aaa5`-based audit (which understated the frontend state) and the `NEXT_SPRINT_PLAN.md` "awaiting approval" framing.
@@ -11,14 +11,14 @@
 | Check | Command | Result |
 |---|---|---|
 | Migration chain | `alembic upgrade head` | `0001 → 0010` applied, head `20261130_0010` |
-| Backend strict suite | `REQUIRE_TEST_DB=1 pytest` | **240 passed / 0 skipped** |
-| Backend collection | `pytest --collect-only` | 240 collected |
+| Backend strict suite | `REQUIRE_TEST_DB=1 pytest` | **246 passed / 0 skipped** |
+| Backend collection | `pytest --collect-only` | 246 collected |
 | Prototype build | `npm run build` | success |
 | Prototype extractions | `npm run test:extractions` | 9 passed |
 | Prototype UI | `npm run test:ui` | 34 passed |
 | Prototype sites | `npm run test:sites` | 4 passed |
 
-Environment: Linux sandbox, PostgreSQL 16.2, Python 3.10 venv. CI uses Python 3.12; the suite passes on both (3.10 verified here, 3.12 by declaration).
+Environment: Linux sandbox, PostgreSQL 16.2, Python 3.10 venv. CI uses Python 3.12; the suite passes on both (3.10 verified here, 3.12 verified in GitHub Actions).
 
 ## 1. Classification Legend
 
@@ -66,12 +66,13 @@ Note: A6 is HTTP-level, not browser-driven. There is no Playwright/Cypress harne
 | Product catalog + 5-dimension matching | `VERIFIED` | `domains/product/*`; `test_products_api` 9; `test_product_matching_dimensions` 8 |
 | UNKNOWN never auto-promoted | `VERIFIED` | table constraint + `test_product_matching_dimensions` |
 | Re-evaluate on re-extraction, human dimensions preserved | `VERIFIED` | `ProductService.reevaluate_match` |
+| Cross-inquiry product intelligence (summary + demand themes) | `TESTED` | `api/product_intelligence.py`; `test_product_intelligence` 6 |
 | Customer profile fields with source/status | `VERIFIED` | `application/customer_service.py`; `test_customer_intelligence` 17 |
 | Risk signals, no score field | `VERIFIED` | `test_no_risk_score_field_is_ever_exposed` |
 | "No signals" ≠ "No risk" wording | `VERIFIED` | `CustomerIntelligence.jsx` `assessmentText()` + tests |
 | Multi-product requirement matching | `PARTIAL` | `evaluate_dimensions` reads `extraction["products"][0]` only |
 | Same-name entity candidates (spec E.8) | `NOT_STARTED` | `entity_candidates` never written; always `[]` |
-| Cross-inquiry product gap view | `NOT_STARTED` | no aggregate query exists |
+| Cross-inquiry intelligence in the prototype UI | `NOT_STARTED` | backend API exists; no UI surface yet |
 | External customer data provider | `NOT_STARTED` | `investigate` derives only from local extraction |
 
 ## 5. Stage 3 — Knowledge & Evidence (`VERIFIED`)
@@ -113,7 +114,7 @@ Note: A6 is HTTP-level, not browser-driven. There is no Playwright/Cypress harne
 | Backup / restore drill | `NOT_STARTED` | no script or record |
 | Log redaction / monitoring / alerting | `NOT_STARTED` | module-level loggers only; `/health` is a DB ping |
 | User-facing audit query API | `NOT_STARTED` | no route |
-| CI workflow | `IMPLEMENTED` | `.github/workflows/ci.yml` correct; **not yet observed running on a GitHub runner** |
+| CI workflow | `VERIFIED` | `.github/workflows/ci.yml`; runs `46407143460` (`6a1de1c`), `46407244529` (`be6b042`), `46423267831`/`46423193410` (`b696fcd`), `46423510969` (`a53cce4`) all `completed/success` |
 | Production auth/tenant decision | `BLOCKED` | undecided in `docs/DEVELOPMENT_ROADMAP.md`「未决策与风险」 |
 
 ## 8. Zhihu Status (`VERIFIED`, NO-GO maintained)
