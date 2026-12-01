@@ -1,4 +1,4 @@
-# Design QA — TradePilot Interactive MVP
+# Design QA — Exporbit Interactive MVP
 
 - source visual truth path: `C:\Users\zy\Documents\Codex\2026-11-14\tradepilot-inquiry-workspace-interaction-design-tradepilot\prototype\source-option-1.png`
 - implementation screenshot path: `C:\Users\zy\Documents\Codex\2026-11-14\tradepilot-inquiry-workspace-interaction-design-tradepilot\prototype\implementation-1440x1024.png`
@@ -47,7 +47,7 @@ No actionable P0, P1, or P2 fidelity issues remain.
 
 ## Follow-up polish
 
-- P3: replace the temporary compact “T” brand mark with an approved TradePilot vector asset when brand assets exist.
+- P3: replace the temporary compact “T” brand mark with an approved Exporbit vector asset when brand assets exist.
 - P3: optional product packshots can be added when approved product imagery is available.
 
 ## final result

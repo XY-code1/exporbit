@@ -17,6 +17,7 @@ import {Knowledge} from './Knowledge'
 import {Reply} from './Reply'
 import {EvidenceDrawer} from './EvidenceDrawer'
 import {ActionsPanel} from './ActionsPanel'
+import {Onboarding} from './Onboarding'
 import {
   CheckCircle, CircleNotch, EnvelopeSimple, MagnifyingGlass, Plus,
   ShieldCheck, SlidersHorizontal, Sparkle, Warning,
@@ -39,10 +40,16 @@ function Pill({children, t = 'gray'}) {
   return <span className={'pill ' + t}>{children}</span>
 }
 
-function Header() {
+function Header({onOpenKnowledge}) {
   return <header>
-    <div className="brand"><b>T</b><strong>Exporbit</strong><span>AI 跨境贸易助手</span></div>
-    <div className="meta">API Connected Prototype · 2026-11-30 <i>T</i></div>
+    <div className="brand"><b>E</b><strong>Exporbit</strong><span>AI 跨境商务助手</span></div>
+    <div className="meta">
+      <button className="zhihubadge" onClick={onOpenKnowledge} title="查看知识研究">
+        <span className="zhihulogo">知</span>已接入知乎官方开放平台
+        <span className="sub">实时搜索 · 全网搜索</span>
+      </button>
+      <i>E</i>
+    </div>
   </header>
 }
 
@@ -195,6 +202,7 @@ export function App() {
   const [toast, setToast] = useState('')
   const [questions, setQuestions] = useStored('tp_questions', DEFAULT_QUESTIONS)
   const [zhihuEnabled, setZhihuEnabled] = useStored('tp_zhihu_enabled', true)
+  const [onboarded, setOnboarded] = useStored('exporbit_onboarded', false)
   const extractionState = useInquiryExtractions(active)
   const snapshotState = useInquirySnapshot(active)
   const customerState = useCustomerProfile(active)
@@ -272,7 +280,7 @@ export function App() {
     setTimeout(() => setToast(''), 2000)
   }
   return <div>
-    <Header/>
+    <Header onOpenKnowledge={() => setTab('knowledge')}/>
     <div className="layout">
       <Nav openImport={() => setImporting(true)} active={active} toast={pop} setActive={select} inquiries={inquiries} loading={listLoading} error={listError} reload={() => load(active)}/>
       <main>
@@ -280,7 +288,19 @@ export function App() {
         {detailLoading
           ? <div className="screen empty"><CircleNotch className="spin"/><h3>正在加载询盘详情</h3></div>
           : !current[4]
-            ? <div className="screen empty"><EnvelopeSimple/><h3>暂无询盘</h3><p>从左侧创建第一条真实询盘。</p></div>
+            ? <div className="screen empty">
+                <EnvelopeSimple/>
+                <h3>还没有询盘</h3>
+                <p>导入第一封海外询盘，AI 会帮你理解需求、找出信息缺口，并生成商务回复。</p>
+                <div className="quickstart">
+                  <button className="primary" onClick={() => setImporting(true)}><Plus/>导入询盘</button>
+                  <ol>
+                    <li><b>导入</b>粘贴正文或上传 EML / PDF / 图片</li>
+                    <li><b>提取</b>看业务概览与缺失信息，人工补充</li>
+                    <li><b>研究</b>用知乎实时搜索补证据，再生成回复</li>
+                  </ol>
+                </div>
+              </div>
             : tab === 'snapshot'
               ? <>
                 {isHistorical && <div className="notice">正在查看历史记录，未修改最新结果。<button className="textbutton" onClick={() => setSelectedExtractionId(null)}>返回最新记录</button></div>}
@@ -312,6 +332,10 @@ export function App() {
     </div>
     {importing && <Import close={refresh => {setImporting(false); if (refresh) load(active)}} done={created => {setImporting(false); setTab('snapshot'); load(created.id)}} toast={pop}/>}
     {drawer && <EvidenceDrawer evidence={evidenceState.evidence} insights={evidenceState.insights} onClose={() => setDrawer(false)}/>}
+    {!onboarded && <Onboarding
+      onClose={() => setOnboarded(true)}
+      onImport={() => {setOnboarded(true); setImporting(true)}}
+    />}
     {toast && <div className="toast"><CheckCircle/>{toast}</div>}
   </div>
 }

@@ -1,4 +1,4 @@
-# TradePilot — Inquiry Workspace 交互设计规格
+# Exporbit — Inquiry Workspace 交互设计规格
 
 **交付状态：评审稿 · 2026-11-14**  
 **设计依据：** 当前任务列出的 PRD V1.1 机制与范围。工作区未附 PRD V1.1 正文，未逐条核对原文。下文的状态名、默认值、断点及保存规则为交互设计提案，不视为已确认的 PRD 条款。  
