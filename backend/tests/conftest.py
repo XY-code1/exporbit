@@ -53,6 +53,7 @@ REQUIRED_TABLES = (
     "business_questions",
     "research_runs",
     "discovery_candidates",
+    "business_actions",
 )
 
 # Truncation order: children before parents. `audit_logs` references inquiries

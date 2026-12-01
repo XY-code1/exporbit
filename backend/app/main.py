@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.actions import router as actions_router
 from app.api.communications import router as communications_router
 from app.api.customers import router as customers_router
 from app.api.evidence import router as evidence_router
@@ -48,4 +49,5 @@ app.include_router(product_intelligence_router, prefix="/api/v1")
 app.include_router(customers_router, prefix="/api/v1")
 app.include_router(research_router, prefix="/api/v1")
 app.include_router(communications_router, prefix="/api/v1")
+app.include_router(actions_router, prefix="/api/v1")
 

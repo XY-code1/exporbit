@@ -56,6 +56,7 @@ def test_required_tables_cover_the_full_migration_chain():
         "business_questions",
         "research_runs",
         "discovery_candidates",
+        "business_actions",
     }
 
 
