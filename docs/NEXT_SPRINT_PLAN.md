@@ -2,7 +2,7 @@
 
 - Date: 2026-11-30（2026-12-01 按用户确认调整顺序）
 - Basis: `docs/STAGE_4_5_AUDIT_REPORT.md`、`docs/CURRENT_IMPLEMENTATION_STATUS.md`
-- Status: **已批准顺序，D6 进行中。**
+- Status: **已批准顺序。D6 已合并（PR #6）；Action D2/D3 见 PR #7。**
 - Baseline verification: 迁移 `0001 → 0010`，`REQUIRE_TEST_DB=1 pytest` = **246 passed / 0 skipped**（D6 后）；原型 `build` + `test:extractions` 9 + `test:ui` 34 + `test:sites` 4 通过。
 
 ## 0. 已确认的顺序
@@ -10,7 +10,7 @@
 用户 2026-12-01 确认：
 
 ```
-1) 阶段 2 收尾 —— 跨询盘产品情报（D6）        ← 当前
+1) 阶段 2 收尾 —— 跨询盘产品情报（D6）        ✅ 已合并（PR #6）
 2) 阶段 4 —— Action 闭环（D2 → D3 → D4）
    ∥  E1 认证/租户决策记录（并行，不写代码）
 ```
@@ -22,9 +22,9 @@
 | 阶段 | 状态 |
 |---|---|
 | 1 Inquiry Foundation | `VERIFIED` |
-| 2 Product & Customer Intelligence | `PARTIAL`（跨询盘视图进行中；多产品匹配、同名候选未做） |
+| 2 Product & Customer Intelligence | `PARTIAL`（跨询盘视图已合并；多产品匹配、同名候选未做） |
 | 3 Knowledge & Evidence | `VERIFIED` |
-| 4 Insight/Action/Communication | `PARTIAL`（Action `NOT_STARTED`） |
+| 4 Insight/Action/Communication | `PARTIAL`（Action D2/D3 已提交 PR #7；D4 前端未做） |
 | 5 Hardening | `NOT_STARTED`（无认证/租户、无全栈部署、无备份恢复） |
 
 ## 2. 任务状态
@@ -47,8 +47,8 @@
 
 | 任务 | 状态 | 依赖 | 验收要点 |
 |---|---|---|---|
-| D2 Insight→Action lineage | `NOT_STARTED` | — | Action 必属 ≥1 个本询盘 Insight；跨询盘引用被拒 |
-| D3 Action 模型 + API | `NOT_STARTED` | D2 | 迁移 `0011`；状态 待确认/已确认/不采用/待复核；`If-Match`/审计；人工值不被 AI 覆盖 |
+| D2 Insight→Action lineage | `TESTED` | — | Action 必属 ≥1 个本询盘 Insight；跨询盘引用被拒（`INSIGHT_INQUIRY_MISMATCH`） |
+| D3 Action 模型 + API | `TESTED` | D2 | 迁移 `0011`；状态机 + `If-Match`/审计；确认时写 `owner_id` |
 | D4 Action 前端 | `DEMO_ONLY` | D3 | 替换 localStorage 勾选；组件测试；空/错/加载态 |
 | D5 审计查询 API | `NOT_STARTED` | E1 | 只读、分页、限本询盘、无敏感泄漏 |
 
