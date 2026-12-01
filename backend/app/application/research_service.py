@@ -19,6 +19,8 @@ Design points that matter:
 """
 from __future__ import annotations
 
+import asyncio
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -30,6 +32,7 @@ from app.domains.audit import AI_ACTOR, LOCAL_ACTOR, AuditRecorder
 from app.domains.evidence.models import Evidence, SourceProvider
 from app.domains.evidence.service import EvidenceService, content_hash
 from app.domains.inquiry.models import Inquiry
+from app.infrastructure.database import run_db
 from app.domains.research.models import BusinessQuestion, DiscoveryCandidate, ResearchRun
 from app.domains.research.schemas import (
     BusinessQuestionCreate,
@@ -43,7 +46,31 @@ from app.domains.research.schemas import (
 )
 from app.providers.knowledge import DemoZhihuProvider
 from app.providers.knowledge.zhihu import ZhihuGlobalSearchProvider, ZhihuSearchProvider
-from app.providers.knowledge.contracts import KnowledgeProvider, KnowledgeProviderError, ProviderMode
+from app.providers.knowledge.contracts import (
+    KnowledgeProvider,
+    KnowledgeProviderError,
+    ProviderMode,
+    SourceDocument,
+)
+
+@dataclass(frozen=True)
+class _ResearchTarget:
+    """A provider resolved in phase 1, detached from the session."""
+
+    provider_id: UUID
+    code: str
+    mode: str
+    factory: type | None
+
+
+@dataclass(frozen=True)
+class _ResearchPlan:
+    inquiry_id: UUID
+    question_id: UUID | None
+    query: str
+    targets: list[_ResearchTarget]
+    started_at: datetime
+
 
 # Only adapters that actually exist may run. `zhihu_live` and `global_search`
 # are real adapters backed by the official Zhihu open platform (see
@@ -156,6 +183,17 @@ class ResearchService:
     # -- research runs -----------------------------------------------------
 
     async def run_research(self, inquiry_id: UUID, payload: ResearchRunRequest) -> ResearchRunRead:
+        # Three phases so no SQL runs on the event loop and no connection sits
+        # idle in transaction while providers are fetched (seconds to minutes
+        # for live sources with retries):
+        #   1. validate + resolve providers (worker thread, transaction closed)
+        #   2. fetch from executable providers concurrently (event loop)
+        #   3. persist run, candidates and health in one transaction (worker)
+        plan = await run_db(self._plan_research, inquiry_id, payload)
+        fetched = await asyncio.gather(*(self._fetch(target, plan.query) for target in plan.targets))
+        return await run_db(self._persist_research, plan, fetched)
+
+    def _plan_research(self, inquiry_id: UUID, payload: ResearchRunRequest) -> _ResearchPlan:
         self._require_inquiry(inquiry_id)
 
         question = None
@@ -167,15 +205,44 @@ class ResearchService:
         if not query:
             raise AppError("QUERY_REQUIRED", "A research query is required", 422)
 
-        targets = self._resolve_providers(payload.provider_codes)
-
-        run = ResearchRun(
+        targets = [
+            _ResearchTarget(provider_id=row.id, code=row.code, mode=row.mode, factory=factory)
+            for row, factory in self._resolve_providers(payload.provider_codes)
+        ]
+        plan = _ResearchPlan(
             inquiry_id=inquiry_id,
             question_id=question.id if question else None,
             query=query,
+            targets=targets,
+            started_at=_now(),
+        )
+        # _resolve_providers may seed the provider registry; persist that and
+        # close the transaction before any provider is called.
+        self.session.commit()
+        return plan
+
+    @staticmethod
+    async def _fetch(target: _ResearchTarget, query: str) -> SourceDocument | KnowledgeProviderError | None:
+        """Fetch one provider. Isolated failures are returned, not raised."""
+        if target.factory is None:
+            return None
+        adapter: KnowledgeProvider = target.factory()
+        try:
+            return await adapter.fetch(query)
+        except KnowledgeProviderError as exc:
+            return exc
+
+    def _persist_research(
+        self, plan: _ResearchPlan, fetched: list[SourceDocument | KnowledgeProviderError | None]
+    ) -> ResearchRunRead:
+        run = ResearchRun(
+            inquiry_id=plan.inquiry_id,
+            question_id=plan.question_id,
+            query=plan.query,
             status="RUNNING",
-            provider_count=len(targets),
+            provider_count=len(plan.targets),
             provider_results=[],
+            started_at=plan.started_at,
         )
         self.session.add(run)
         self.session.flush()
@@ -183,51 +250,51 @@ class ResearchService:
         outcomes: list[ProviderOutcome] = []
         candidates: list[DiscoveryCandidate] = []
 
-        for row, factory in targets:
-            if factory is None:
+        for target, result in zip(plan.targets, fetched, strict=True):
+            row = self.session.get(SourceProvider, target.provider_id)
+            is_demo = target.mode == ProviderMode.DEMO.value
+            if result is None:
                 # Registered but not executable (e.g. PLANNED). Recorded, not run.
                 outcomes.append(
                     ProviderOutcome(
-                        provider_code=row.code,
-                        provider_mode=row.mode,
+                        provider_code=target.code,
+                        provider_mode=target.mode,
                         status="SKIPPED",
                         error_code="PROVIDER_NOT_AVAILABLE",
-                        is_demo=row.mode == ProviderMode.DEMO.value,
+                        is_demo=is_demo,
                     )
                 )
                 continue
-            adapter: KnowledgeProvider = factory()
-            try:
-                document = await adapter.fetch(query)
-            except KnowledgeProviderError as exc:
+            if isinstance(result, KnowledgeProviderError):
                 # Isolated failure: this provider only.
-                row.last_health_status = "UNAVAILABLE"
+                if row is not None:
+                    row.last_health_status = "UNAVAILABLE"
                 outcomes.append(
                     ProviderOutcome(
-                        provider_code=row.code,
-                        provider_mode=row.mode,
+                        provider_code=target.code,
+                        provider_mode=target.mode,
                         status="UNAVAILABLE",
-                        error_code=exc.code.value,
-                        is_demo=row.mode == ProviderMode.DEMO.value,
+                        error_code=result.code.value,
+                        is_demo=is_demo,
                     )
                 )
                 continue
 
-            is_demo = row.mode == ProviderMode.DEMO.value
-            if document.provider_mode.value != row.mode or document.is_demo is not is_demo:
+            document = result
+            if document.provider_mode.value != target.mode or document.is_demo is not is_demo:
                 raise AppError(
                     "PROVIDER_MISMATCH",
                     "Provider document metadata does not match the registered mode",
                     500,
-                    {"code": row.code, "registered_mode": row.mode},
+                    {"code": target.code, "registered_mode": target.mode},
                 )
 
             text = document.content.strip()
             if not text:
                 outcomes.append(
                     ProviderOutcome(
-                        provider_code=row.code,
-                        provider_mode=row.mode,
+                        provider_code=target.code,
+                        provider_mode=target.mode,
                         status="UNAVAILABLE",
                         error_code="PROVIDER_EMPTY_RESULT",
                         is_demo=is_demo,
@@ -236,11 +303,11 @@ class ResearchService:
                 continue
 
             candidate = DiscoveryCandidate(
-                inquiry_id=inquiry_id,
+                inquiry_id=plan.inquiry_id,
                 run_id=run.id,
-                provider_id=row.id,
-                provider_code=row.code,
-                provider_mode=row.mode,
+                provider_id=target.provider_id,
+                provider_code=target.code,
+                provider_mode=target.mode,
                 source_category=document.source_category.value,
                 is_demo=is_demo,
                 title=document.title.strip()[:300],
@@ -253,11 +320,12 @@ class ResearchService:
             )
             self.session.add(candidate)
             candidates.append(candidate)
-            row.last_health_status = "AVAILABLE"
+            if row is not None:
+                row.last_health_status = "AVAILABLE"
             outcomes.append(
                 ProviderOutcome(
-                    provider_code=row.code,
-                    provider_mode=row.mode,
+                    provider_code=target.code,
+                    provider_mode=target.mode,
                     status="SUCCEEDED",
                     candidate_count=1,
                     is_demo=is_demo,
@@ -277,19 +345,31 @@ class ResearchService:
         run.provider_results = [item.model_dump(mode="json") for item in outcomes]
         run.finished_at = _now()
 
-        if question is not None and succeeded:
-            question.status = "RESEARCHING"
+        if plan.question_id is not None and succeeded:
+            # Re-read under a row lock: the question may have been edited (or
+            # deleted) while providers were running. Mutating the copy from
+            # phase 1 would raise StaleDataError and discard the whole run.
+            question = self.session.scalar(
+                select(BusinessQuestion)
+                .where(BusinessQuestion.id == plan.question_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            if question is not None:
+                question.status = "RESEARCHING"
+            else:
+                run.question_id = None
 
         self.session.flush()
         self.audit.record(
             action="RESEARCH_RUN_EXECUTED",
             entity_type="research_run",
             entity_id=run.id,
-            inquiry_id=inquiry_id,
+            inquiry_id=plan.inquiry_id,
             actor_id=AI_ACTOR,
             actor_type="AI",
             after={
-                "query": query,
+                "query": plan.query,
                 "status": run.status,
                 "succeeded": succeeded,
                 "failed": failed,

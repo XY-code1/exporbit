@@ -19,6 +19,7 @@ from app.core.errors import AppError
 from app.domains.audit import AuditRecorder
 from app.domains.evidence.models import Evidence, Insight, InsightEvidence, SourceProvider
 from app.domains.inquiry.models import Inquiry
+from app.infrastructure.database import run_db
 from app.providers.knowledge.contracts import (
     KnowledgeProvider,
     KnowledgeProviderError,
@@ -122,6 +123,17 @@ class EvidenceService:
     async def capture_from_provider(
         self, inquiry_id: UUID, provider: KnowledgeProvider, query: str
     ) -> CaptureOutcome:
+        # DB phases run in a worker thread with the transaction closed before
+        # the provider call, so a slow/retrying source neither blocks the event
+        # loop nor pins a connection idle in transaction.
+        provider_id = await run_db(self._prepare_capture, inquiry_id, provider)
+        try:
+            document = await provider.fetch(query)
+        except KnowledgeProviderError as exc:
+            return await run_db(self._record_capture_failure, provider_id, exc)
+        return await run_db(self._persist_capture, inquiry_id, provider_id, document)
+
+    def _prepare_capture(self, inquiry_id: UUID, provider: KnowledgeProvider) -> UUID:
         self._require_inquiry(inquiry_id)
         row = self.get_provider(provider.code, require_enabled=True)
         if row.mode != provider.mode.value or row.category != provider.category.value:
@@ -131,15 +143,23 @@ class EvidenceService:
                 500,
                 {"code": row.code, "registered_mode": row.mode, "adapter_mode": provider.mode.value},
             )
-        try:
-            document = await provider.fetch(query)
-        except KnowledgeProviderError as exc:
-            row.last_health_status = "UNAVAILABLE"
-            self.session.commit()
-            # Provider failure is isolated: callers keep prior evidence and insights.
-            return CaptureOutcome(
-                status="UNAVAILABLE", provider_code=row.code, provider_mode=row.mode, error_code=exc.code.value
-            )
+        provider_id = row.id
+        # get_provider may seed the registry; persist that and end the
+        # transaction before the external call.
+        self.session.commit()
+        return provider_id
+
+    def _record_capture_failure(self, provider_id: UUID, exc: KnowledgeProviderError) -> CaptureOutcome:
+        row = self.session.get(SourceProvider, provider_id)
+        row.last_health_status = "UNAVAILABLE"
+        self.session.commit()
+        # Provider failure is isolated: callers keep prior evidence and insights.
+        return CaptureOutcome(
+            status="UNAVAILABLE", provider_code=row.code, provider_mode=row.mode, error_code=exc.code.value
+        )
+
+    def _persist_capture(self, inquiry_id: UUID, provider_id: UUID, document: SourceDocument) -> CaptureOutcome:
+        row = self.session.get(SourceProvider, provider_id)
         evidence = self._persist_document(inquiry_id, row, document)
         row.last_health_status = "AVAILABLE"
         self.session.commit()
