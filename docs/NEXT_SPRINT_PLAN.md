@@ -58,7 +58,7 @@
 
 | 任务 | 状态 |
 |---|---|
-| E1 认证/租户决策记录 | `BLOCKED`（需决策，与本阶段并行） |
+| E1 认证/租户决策记录 | `PARTIAL`（方案见 `docs/AUTH_TENANT_DECISION.md`，待批准） |
 | E2 部署编排 | `NOT_STARTED` |
 | E3 备份与恢复演练 | `NOT_STARTED` |
 | E4 日志脱敏 + 监控 | `NOT_STARTED` |
