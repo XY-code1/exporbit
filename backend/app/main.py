@@ -17,6 +17,7 @@ from app.api.communications import router as communications_router
 from app.api.customers import router as customers_router
 from app.api.evidence import router as evidence_router
 from app.api.inquiries import router as inquiries_router
+from app.api.knowledge import router as knowledge_router
 from app.api.inquiry_files import router as inquiry_files_router
 from app.api.product_intelligence import router as product_intelligence_router
 from app.api.products import router as products_router
@@ -72,6 +73,7 @@ def health():
 
 
 app.include_router(inquiries_router, prefix="/api/v1")
+app.include_router(knowledge_router, prefix="/api/v1")
 app.include_router(inquiry_files_router, prefix="/api/v1")
 app.include_router(evidence_router, prefix="/api/v1")
 app.include_router(products_router, prefix="/api/v1")

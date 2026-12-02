@@ -111,3 +111,28 @@
 .candidate-meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
 .candidate-meta span{font-size:10px;color:#5b667d;background:#f2f5fb;border-radius:999px;padding:2px 7px}
 .results footer a{color:var(--blue);font-size:11px;display:inline-flex;align-items:center;gap:3px}
+
+/* ---- 知乎行业风向 + 社区求助 ---- */
+.zhihuhot{border:1px solid #cfe0ff;background:#f7faff;border-radius:8px;padding:12px 14px;margin-bottom:12px}
+.zhihuhothead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.zhihuhothead b{display:flex;align-items:center;gap:6px;font-size:13px}
+.zhihuhothead small{color:var(--muted);font-size:11px}
+.zhihuhot>small{display:block;color:var(--muted);font-size:11px;margin-top:8px}
+.hotlist{display:grid;gap:6px;margin-top:9px}
+.hotlist a{display:grid;gap:2px;border-top:1px solid #e6edfb;padding:7px 2px;text-decoration:none;color:inherit}
+.hotlist a:hover{background:#f2f7ff}
+.hotlist a span{font-size:12px;line-height:1.5}
+.hotlist a small{color:var(--muted);font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.askcommunity{border:1px solid var(--line);border-radius:8px;padding:13px 14px;margin:14px 0;display:grid;gap:10px}
+.askhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.askhead b{font-size:13px}
+.askhead p{margin:5px 0 0;font-size:11px;color:var(--muted);line-height:1.6}
+.draftcard{border:1px solid #cfe0ff;background:#fbfcff;border-radius:8px;padding:12px 14px;display:grid;gap:8px}
+.drafthead{display:flex;flex-direction:column;gap:3px}
+.drafthead b{font-size:13px}
+.drafthead span{font-size:10px;color:#0b4bb8}
+.draftcard p{margin:0;font-size:12px;line-height:1.7;white-space:pre-wrap}
+.drafttopics{display:flex;flex-wrap:wrap;gap:6px}
+.drafttopics span{font-size:10px;color:#0b4bb8;background:#eef4ff;border-radius:999px;padding:2px 8px}
+.draftactions{display:flex;gap:8px;justify-content:flex-end}
+.draftactions a.primary{text-decoration:none}
