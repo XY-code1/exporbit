@@ -42,7 +42,7 @@ class MislabeledDemoProvider(DemoZhihuProvider):
 
 
 class PlannedProvider:
-    code = "zhihu_direct_answer"
+    code = "zhihu_question_discovery"
     category = SourceCategory.ZHIHU
     mode = ProviderMode.PLANNED
 

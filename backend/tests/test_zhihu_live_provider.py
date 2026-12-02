@@ -13,7 +13,11 @@ from app.providers.knowledge.contracts import (
     ProviderMode,
     SourceCategory,
 )
-from app.providers.knowledge.zhihu import ZhihuGlobalSearchProvider, ZhihuSearchProvider
+from app.providers.knowledge.zhihu import (
+    ZhihuDirectAnswerProvider,
+    ZhihuGlobalSearchProvider,
+    ZhihuSearchProvider,
+)
 
 SECRET = "test-access-secret"
 
@@ -166,3 +170,57 @@ def test_health_does_not_call_the_network():
     health = asyncio.run(_provider(_mock_transport(handler)).health())
     assert health.status == "AVAILABLE"
     assert calls["count"] == 0
+
+def test_fetch_many_returns_top_results_with_community_signals():
+    items = [_item(Title=f"结果 {index}", VoteUpCount=100 + index) for index in range(7)]
+
+    def handler(request):
+        return _search_response(items)
+
+    provider = ZhihuSearchProvider(access_secret=SECRET, transport=_mock_transport(handler))
+    documents = asyncio.run(provider.fetch_many("德国 CE"))
+
+    assert len(documents) == 5  # 受 result_count 限制
+    assert documents[0].meta["voteup"] == 100
+    assert documents[0].meta["author"] == "外贸老王"
+    assert documents[0].meta["authority"] == "3"
+    assert documents[0].meta["content_type"] == "Answer"
+
+
+def test_fetch_is_the_first_of_fetch_many():
+    def handler(request):
+        return _search_response([_item(Title="第一条"), _item(Title="第二条")])
+
+    provider = ZhihuSearchProvider(access_secret=SECRET, transport=_mock_transport(handler))
+    first = asyncio.run(provider.fetch("q"))
+    assert first.title == "第一条"
+
+
+def test_direct_answer_provider_returns_generated_assessment():
+    def handler(request):
+        assert request.url.path == "/v1/chat/completions"
+        assert request.headers["Authorization"] == f"Bearer {SECRET}"
+        return httpx.Response(200, json={
+            "model": "zhida-agent",
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": "建议先确认 CE 覆盖型号。"},
+                         "finish_reason": "stop"}],
+        })
+
+    provider = ZhihuDirectAnswerProvider(access_secret=SECRET, transport=_mock_transport(handler))
+    document = asyncio.run(provider.fetch("德国买家要 CE 该怎么回"))
+
+    assert document.is_demo is False
+    assert document.provider_mode == ProviderMode.LIVE
+    assert "建议先确认 CE" in document.content
+    assert "需人工核实" in document.usage_note
+    assert document.meta["model"] == "zhida-agent"
+
+
+def test_direct_answer_provider_reports_empty_as_not_found():
+    def handler(request):
+        return httpx.Response(200, json={"choices": [{"message": {"content": ""}}]})
+
+    provider = ZhihuDirectAnswerProvider(access_secret=SECRET, transport=_mock_transport(handler))
+    with pytest.raises(KnowledgeProviderError) as excinfo:
+        asyncio.run(provider.fetch("q"))
+    assert excinfo.value.code == KnowledgeErrorCode.NOT_FOUND

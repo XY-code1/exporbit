@@ -136,7 +136,14 @@ PROVIDER_SEEDS: tuple[dict, ...] = (
     {
         "code": "zhihu_direct_answer",
         "category": "ZHIHU",
-        "display_name": "知乎直答（PLANNED，未实现）",
+        "display_name": "知乎直答（LIVE，先检索后生成的综合研判）",
+        "mode": "LIVE",
+        "enabled": True,
+    },
+    {
+        "code": "zhihu_question_discovery",
+        "category": "ZHIHU",
+        "display_name": "知乎问题发现与回答摘要（PLANNED，未实现）",
         "mode": "PLANNED",
         "enabled": False,
     },

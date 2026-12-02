@@ -56,6 +56,8 @@ class SourceDocument:
     publisher: str | None = None
     published_at: datetime | None = None
     usage_note: str | None = None
+    # 社区信号等展示用元数据（如点赞数、评论数、权威等级、内容类型），不参与证据判定。
+    meta: dict | None = None
 
 
 @dataclass(frozen=True)
