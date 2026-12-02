@@ -20,6 +20,7 @@ import {Reply} from './Reply'
 import {EvidenceDrawer} from './EvidenceDrawer'
 import {ActionsPanel} from './ActionsPanel'
 import {Onboarding} from './Onboarding'
+import {IntentHome} from './IntentHome'
 import {
   CheckCircle, CircleNotch, EnvelopeSimple, MagnifyingGlass, Plus,
   ShieldCheck, SlidersHorizontal, Sparkle, Warning,
@@ -205,6 +206,7 @@ export function App() {
   const [questions, setQuestions] = useStored('tp_questions', DEFAULT_QUESTIONS)
   const [zhihuEnabled, setZhihuEnabled] = useStored('tp_zhihu_enabled', true)
   const [onboarded, setOnboarded] = useStored('exporbit_onboarded', false)
+  const [navFocus, setNavFocus] = useState(false)
   const extractionState = useInquiryExtractions(active)
   const snapshotState = useInquirySnapshot(active)
   const customerState = useCustomerProfile(active)
@@ -268,6 +270,21 @@ export function App() {
       if (detailRequestVersion.current === requestVersion) setDetailLoading(false)
     }
   }
+  const focusInquiryList = () => setNavFocus(value => !value)
+
+  const pickInquiry = id => {
+    setNavFocus(false)
+    if (id) select(id)
+  }
+
+  const goKnowledge = () => {
+    if (!active) {
+      pop('请先导入或选择一封询盘，再进行市场研究')
+      return
+    }
+    setTab('knowledge')
+  }
+
   const runExtraction = async () => {
     setSelectedExtractionId(null)
     const result = await extractionState.extract()
@@ -291,19 +308,14 @@ export function App() {
         {detailLoading
           ? <div className="screen empty"><CircleNotch className="spin"/><h3>正在加载询盘详情</h3></div>
           : !current[4]
-            ? <div className="screen empty">
-                <EnvelopeSimple/>
-                <h3>还没有询盘</h3>
-                <p>导入第一封海外询盘，AI 会帮你理解需求、找出信息缺口，并生成商务回复。</p>
-                <div className="quickstart">
-                  <button className="primary" onClick={() => setImporting(true)}><Plus/>导入询盘</button>
-                  <ol>
-                    <li><b>导入</b>粘贴正文或上传 EML / PDF / 图片</li>
-                    <li><b>提取</b>看业务概览与缺失信息，人工补充</li>
-                    <li><b>研究</b>用知乎实时搜索补证据，再生成回复</li>
-                  </ol>
-                </div>
-              </div>
+            ? <IntentHome
+                inquiries={inquiries}
+                loading={listLoading}
+                onImport={() => setImporting(true)}
+                onPickList={focusInquiryList}
+                onOpen={pickInquiry}
+                onGoKnowledge={goKnowledge}
+              />
             : tab === 'snapshot'
               ? <>
                 {isHistorical && <div className="notice">正在查看历史记录，未修改最新结果。<button className="textbutton" onClick={() => setSelectedExtractionId(null)}>返回最新记录</button></div>}

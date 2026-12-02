@@ -86,3 +86,23 @@
 .csvimport textarea{width:100%;min-height:110px;border:1px solid #ccd5e3;border-radius:7px;padding:10px;font:inherit;font-size:11px;font-family:ui-monospace,monospace}
 .importresult{display:flex;flex-direction:column;gap:4px;font-size:11px;color:#147a43}
 .importresult .error{color:#a82d26}
+/* ---- 首页意图入口 ---- */
+.intent{padding:26px 0 42px;max-width:1040px}
+.intenthead h2{font-size:26px;margin:0 0 6px}
+.intenthead p{color:var(--muted);font-size:13px;margin:0}
+.intentgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:22px 0}
+.intentcard{border:1px solid var(--line);background:#fff;border-radius:10px;padding:18px;display:grid;gap:9px;align-content:start;text-align:left}
+.intentcard:hover{border-color:#b9c8ea;background:#fbfcff}
+.intentcard svg{color:var(--blue);font-size:24px}
+.intentcard b{font-size:15px}
+.intentcard span{color:var(--muted);font-size:12px;line-height:1.65}
+.intentcard em{display:inline-flex;align-items:center;gap:4px;color:var(--blue);font-size:12px;font-style:normal;font-weight:600}
+.followup{border:1px solid var(--line);border-radius:10px;background:#fff;padding:14px 16px;display:grid;gap:8px}
+.followuphead{display:flex;justify-content:space-between;align-items:center;font-size:14px}
+.followuphead span{color:var(--muted);font-size:12px}
+.followupitem{display:grid;grid-template-columns:160px 1fr auto;gap:10px;align-items:center;border:0;border-top:1px solid var(--line);background:#fff;text-align:left;padding:11px 4px;font-size:12px}
+.followupitem:hover{background:#f7f9ff}
+.followupitem span{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.followupitem em{font-style:normal;color:var(--blue);font-weight:600}
+.intenthint{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:11px;margin-top:14px}
+.nav.focus{outline:2px solid #b9c8ea;outline-offset:-2px}
