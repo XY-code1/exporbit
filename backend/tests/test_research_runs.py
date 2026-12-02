@@ -298,7 +298,8 @@ def test_live_adapters_are_executable_and_fixtures_are_not(client):
     assert "global_search" in RESEARCH_PROVIDERS
     assert "zhihu_demo" in RESEARCH_PROVIDERS
     assert "fixture_live" not in RESEARCH_PROVIDERS
-    assert "zhihu_direct_answer" not in RESEARCH_PROVIDERS
+    assert "zhihu_direct_answer" in RESEARCH_PROVIDERS
+    assert "zhihu_question_discovery" not in RESEARCH_PROVIDERS
 
 
 # --- DEMO 标记与数据边界 -------------------------------------------------
@@ -411,3 +412,30 @@ def test_research_actions_are_audited(client):
     assert "DISCOVERY_CANDIDATE_DECIDED" in actions
     decided = next(r for r in rows if r.action == "DISCOVERY_CANDIDATE_DECIDED")
     assert decided.actor_type == "HUMAN"
+
+def test_one_provider_can_yield_multiple_candidates(client, monkeypatch):
+    """真实源一次返回 Top N，研究为每条结果建候选。"""
+    from dataclasses import replace
+
+    from app.application import research_service as module
+    from app.providers.knowledge.contracts import SourceCategory
+
+    inquiry = _create(client)
+
+    class MultiProvider(module.DemoZhihuProvider):
+        async def fetch_many(self, query):
+            base = await super().fetch(query)
+            return [replace(base, title=f"{base.title} #{index}", content=f"第 {index} 条结果") for index in range(1, 4)]
+
+    monkeypatch.setitem(module.RESEARCH_PROVIDERS, "zhihu_demo", MultiProvider)
+
+    run = client.post(
+        f'/api/v1/inquiries/{inquiry["id"]}/research-runs',
+        json={"query": "德国 CE 合规", "provider_codes": ["zhihu_demo"]},
+    ).json()
+    assert run["status"] == "SUCCESS"
+    assert run["candidates"][0]["provider_code"] == "zhihu_demo"
+    assert len(run["candidates"]) == 3
+    assert {item["title"] for item in run["candidates"]} == {"知乎演示：蓝牙耳机出口德国的常见问题（DEMO） #1",
+                                                              "知乎演示：蓝牙耳机出口德国的常见问题（DEMO） #2",
+                                                              "知乎演示：蓝牙耳机出口德国的常见问题（DEMO） #3"}

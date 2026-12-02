@@ -45,7 +45,11 @@ from app.domains.research.schemas import (
     ResearchRunRequest,
 )
 from app.providers.knowledge import DemoZhihuProvider
-from app.providers.knowledge.zhihu import ZhihuGlobalSearchProvider, ZhihuSearchProvider
+from app.providers.knowledge.zhihu import (
+    ZhihuDirectAnswerProvider,
+    ZhihuGlobalSearchProvider,
+    ZhihuSearchProvider,
+)
 from app.providers.knowledge.contracts import (
     KnowledgeProvider,
     KnowledgeProviderError,
@@ -80,6 +84,7 @@ RESEARCH_PROVIDERS: dict[str, type] = {
     "zhihu_demo": DemoZhihuProvider,
     "zhihu_live": ZhihuSearchProvider,
     "global_search": ZhihuGlobalSearchProvider,
+    "zhihu_direct_answer": ZhihuDirectAnswerProvider,
 }
 
 
@@ -222,13 +227,20 @@ class ResearchService:
         return plan
 
     @staticmethod
-    async def _fetch(target: _ResearchTarget, query: str) -> SourceDocument | KnowledgeProviderError | None:
-        """Fetch one provider. Isolated failures are returned, not raised."""
+    async def _fetch(target: _ResearchTarget, query: str) -> list[SourceDocument] | KnowledgeProviderError | None:
+        """Fetch one provider. Isolated failures are returned, not raised.
+
+        Adapters that support `fetch_many` return their top results (real
+        sources return several); older adapters fall back to a single document.
+        """
         if target.factory is None:
             return None
         adapter: KnowledgeProvider = target.factory()
         try:
-            return await adapter.fetch(query)
+            fetch_many = getattr(adapter, "fetch_many", None)
+            if callable(fetch_many):
+                return list(await fetch_many(query))
+            return [await adapter.fetch(query)]
         except KnowledgeProviderError as exc:
             return exc
 
@@ -280,17 +292,18 @@ class ResearchService:
                 )
                 continue
 
-            document = result
-            if document.provider_mode.value != target.mode or document.is_demo is not is_demo:
-                raise AppError(
-                    "PROVIDER_MISMATCH",
-                    "Provider document metadata does not match the registered mode",
-                    500,
-                    {"code": target.code, "registered_mode": target.mode},
-                )
+            documents = result
+            for document in documents:
+                if document.provider_mode.value != target.mode or document.is_demo is not is_demo:
+                    raise AppError(
+                        "PROVIDER_MISMATCH",
+                        "Provider document metadata does not match the registered mode",
+                        500,
+                        {"code": target.code, "registered_mode": target.mode},
+                    )
 
-            text = document.content.strip()
-            if not text:
+            usable = [document for document in documents if document.content.strip()]
+            if not usable:
                 outcomes.append(
                     ProviderOutcome(
                         provider_code=target.code,
@@ -302,24 +315,27 @@ class ResearchService:
                 )
                 continue
 
-            candidate = DiscoveryCandidate(
-                inquiry_id=plan.inquiry_id,
-                run_id=run.id,
-                provider_id=target.provider_id,
-                provider_code=target.code,
-                provider_mode=target.mode,
-                source_category=document.source_category.value,
-                is_demo=is_demo,
-                title=document.title.strip()[:300],
-                canonical_url=document.canonical_url,
-                captured_text=text,
-                content_hash=content_hash(text),
-                source_published_at=document.published_at,
-                usage_note=document.usage_note,
-                state="PENDING",
-            )
-            self.session.add(candidate)
-            candidates.append(candidate)
+            for document in usable:
+                text = document.content.strip()
+                candidate = DiscoveryCandidate(
+                    inquiry_id=plan.inquiry_id,
+                    run_id=run.id,
+                    provider_id=target.provider_id,
+                    provider_code=target.code,
+                    provider_mode=target.mode,
+                    source_category=document.source_category.value,
+                    is_demo=is_demo,
+                    title=document.title.strip()[:300],
+                    canonical_url=document.canonical_url,
+                    captured_text=text,
+                    content_hash=content_hash(text),
+                    source_published_at=document.published_at,
+                    usage_note=document.usage_note,
+                    meta=document.meta or {},
+                    state="PENDING",
+                )
+                self.session.add(candidate)
+                candidates.append(candidate)
             if row is not None:
                 row.last_health_status = "AVAILABLE"
             outcomes.append(
@@ -327,7 +343,7 @@ class ResearchService:
                     provider_code=target.code,
                     provider_mode=target.mode,
                     status="SUCCEEDED",
-                    candidate_count=1,
+                    candidate_count=len(usable),
                     is_demo=is_demo,
                 )
             )

@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     zhihu_base_url: str = "https://developer.zhihu.com"
     zhihu_timeout_seconds: float = 30.0
     zhihu_max_retries: int = 2
+    zhihu_zhida_model: str = "zhida-agent"
 
     # 演示数据：启动时预置一条完整故事线（比赛评审用）。默认关闭。
     seed_demo_data: bool = False

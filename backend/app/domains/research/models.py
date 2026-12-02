@@ -156,6 +156,8 @@ class DiscoveryCandidate(Base):
     content_hash: Mapped[str] = mapped_column(String(64))
     source_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     usage_note: Mapped[str | None] = mapped_column(String(500))
+    # 社区信号（赞/评论/权威等级/内容类型），仅用于展示，不参与证据判定。
+    meta: Mapped[dict] = mapped_column(JSONB, default=dict)
     state: Mapped[str] = mapped_column(String(16), default="PENDING")
     decided_by: Mapped[str | None] = mapped_column(String(80))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

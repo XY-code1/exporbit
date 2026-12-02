@@ -88,6 +88,7 @@ class DiscoveryCandidateRead(BaseModel):
     content_hash: str
     source_published_at: datetime | None
     usage_note: str | None
+    meta: dict = Field(default_factory=dict)
     state: CandidateState
     decided_by: str | None
     decided_at: datetime | None

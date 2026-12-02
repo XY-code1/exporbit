@@ -48,7 +48,8 @@ def test_providers_are_listed_with_mode_and_no_secrets(client):
     assert by_code["zhihu_live"]["mode"] == "LIVE"
     assert by_code["zhihu_live"]["enabled"] is True
     assert by_code["global_search"]["mode"] == "LIVE"
-    assert by_code["zhihu_direct_answer"]["mode"] == "PLANNED"
+    assert by_code["zhihu_direct_answer"]["mode"] == "LIVE"
+    assert by_code["zhihu_question_discovery"]["mode"] == "PLANNED"
     assert set(items[0]) == {"code", "category", "display_name", "mode", "enabled", "last_health_status"}
 
 

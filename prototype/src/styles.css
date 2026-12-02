@@ -106,3 +106,8 @@
 .followupitem em{font-style:normal;color:var(--blue);font-weight:600}
 .intenthint{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:11px;margin-top:14px}
 .nav.focus{outline:2px solid #b9c8ea;outline-offset:-2px}
+
+/* 候选卡片的社区信号标签 */
+.candidate-meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+.candidate-meta span{font-size:10px;color:#5b667d;background:#f2f5fb;border-radius:999px;padding:2px 7px}
+.results footer a{color:var(--blue);font-size:11px;display:inline-flex;align-items:center;gap:3px}

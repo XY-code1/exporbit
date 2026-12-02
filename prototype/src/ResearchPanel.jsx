@@ -58,7 +58,7 @@ export function ResearchPanel({state, toast, providerCodes}) {
   return <>
     <div className="demobanner">
       <Warning/>
-      <b>来源边界</b> 知乎实时接入为 NO-GO；当前仅使用标记为 DEMO 的演示来源。研究结果先进入待确认候选，不会自动成为证据。
+      <b>来源边界</b> 已接入知乎官方开放平台（站内搜索 / 全网搜索 / 直答）；未配置 Access Secret 时该来源显式不可用。研究结果先进入待确认候选，不会自动成为证据。
     </div>
 
     {error && <div className="formerror" role="alert"><Warning/>{error}
@@ -104,10 +104,19 @@ export function ResearchPanel({state, toast, providerCodes}) {
               {item.is_demo && <i className="pill amber">DEMO</i>}
               <i className="pill blue">待确认</i>
             </small>
+            <div className="candidate-meta">
+              {item.meta?.content_type && <span>{item.meta.content_type}</span>}
+              {item.meta?.author && <span>{item.meta.author}</span>}
+              {typeof item.meta?.voteup === 'number' && <span>高赞 {item.meta.voteup}</span>}
+              {typeof item.meta?.comments === 'number' && <span>评论 {item.meta.comments}</span>}
+              {item.meta?.authority && <span>权威等级 {item.meta.authority}</span>}
+              {item.meta?.model && <span>{item.meta.model}</span>}
+            </div>
             <h3>{item.title}</h3>
             <p>{item.captured_text.slice(0, 220)}{item.captured_text.length > 220 ? '…' : ''}</p>
             <footer>
               <span>哈希 {item.content_hash.slice(0, 8)}</span>
+              {item.canonical_url && <a href={item.canonical_url} target="_blank" rel="noreferrer">知乎原文</a>}
               <span className="candidateactions">
                 <button className="primary" disabled={busy === item.id} onClick={() => decideCandidate(item.id, 'ACCEPTED')}>
                   {busy === item.id ? <CircleNotch className="spin"/> : <Check/>}采纳为证据
