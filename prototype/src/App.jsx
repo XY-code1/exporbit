@@ -336,7 +336,7 @@ export function App() {
                   : tab === 'match'
                   ? <ProductMatching state={matchState} toast={pop}/>
                   : tab === 'knowledge'
-                  ? <Knowledge state={evidenceState} researchState={researchState} questions={questions} setQuestions={setQuestions} toast={pop} onOpenDrawer={() => setDrawer(true)} zhihuEnabled={zhihuEnabled} setZhihuEnabled={setZhihuEnabled}/>
+                  ? <Knowledge state={evidenceState} researchState={researchState} questions={questions} setQuestions={setQuestions} toast={pop} onOpenDrawer={() => setDrawer(true)} zhihuEnabled={zhihuEnabled} setZhihuEnabled={setZhihuEnabled} inquiryId={active}/>
                   : <Reply state={communicationState} evidence={evidenceState.evidence} insights={evidenceState.insights} toast={pop}/>}
       </main>
       <ActionsPanel

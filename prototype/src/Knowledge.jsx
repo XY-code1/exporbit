@@ -1,8 +1,9 @@
-import {useState} from 'react'
+import {useEffect, useState} from 'react'
 import {
   BookOpen, Check, CircleNotch, MagnifyingGlass, Plus, Quotes, ShieldCheck, Sparkle, Warning, X,
 } from '@phosphor-icons/react'
 import {ResearchPanel} from './ResearchPanel'
+import {zhihuApi} from './api/zhihu'
 
 const SOURCE_CATEGORY_LABELS = {
   CUSTOMER_INQUIRY: '客户询盘',
@@ -28,11 +29,56 @@ function Block({title, extra}) {
   return <div className="block"><h3>{title}</h3>{extra}</div>
 }
 
-export function Knowledge({state, researchState, questions, setQuestions, toast, onOpenDrawer, zhihuEnabled, setZhihuEnabled}) {
+export function Knowledge({state, researchState, questions, setQuestions, toast, onOpenDrawer, zhihuEnabled, setZhihuEnabled, inquiryId}) {
   const {evidence, insights, error, reload} = state
+
+  const loadHot = async () => {
+    setHotState({loading: true, error: ''})
+    try {
+      const data = await zhihuApi.hotList(6)
+      setHot(data.items || [])
+    } catch (e) {
+      setHotState({loading: false, error: e.message})
+    } finally {
+      setHotState(previous => ({...previous, loading: false}))
+    }
+  }
+
+  useEffect(() => {
+    if (zhihuEnabled) loadHot()
+  }, [zhihuEnabled])
   const [manual, setManual] = useState(EMPTY_MANUAL)
   const [insight, setInsight] = useState(EMPTY_INSIGHT)
   const [busy, setBusy] = useState('')
+  const [hot, setHot] = useState([])
+  const [hotState, setHotState] = useState({loading: false, error: ''})
+  const [draft, setDraft] = useState(null)
+  const [draftError, setDraftError] = useState('')
+
+  const handleQuestionDraft = async () => {
+    if (!inquiryId) {
+      toast('请先选择或导入一封询盘')
+      return
+    }
+    setBusy('draft')
+    setDraftError('')
+    try {
+      setDraft(await zhihuApi.questionDraft(inquiryId))
+    } catch (e) {
+      setDraftError(e.message)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const copyDraft = async () => {
+    try {
+      await navigator.clipboard.writeText(`${draft.title}\n\n${draft.body}`)
+      toast('已复制提问草稿')
+    } catch {
+      toast('复制失败，请手动选择文本')
+    }
+  }
 
   const handleAddManual = async () => {
     if (!manual.title.trim() || !manual.content.trim()) {
@@ -106,6 +152,50 @@ export function Knowledge({state, researchState, questions, setQuestions, toast,
       }
     </div>
     {error && <div className="formerror" role="alert"><Warning/>{error}<button className="textbutton" onClick={reload}>重试</button></div>}
+    <div className="zhihuhot">
+      <div className="zhihuhothead">
+        <b><span className="zhihulogo">知</span> 行业风向 · 出海/跨境热议</b>
+        <button className="textbutton" onClick={loadHot} disabled={hotState.loading}>
+          {hotState.loading ? <CircleNotch className="spin"/> : '刷新'}
+        </button>
+      </div>
+      {hotState.error
+        ? <small>热榜暂不可用：{hotState.error}</small>
+        : hot.length === 0
+          ? <small>开启「使用实时来源」后展示知乎热榜里的出海/跨境话题。</small>
+          : <div className="hotlist">{hot.map(item => <a key={item.Url} href={item.Url} target="_blank" rel="noreferrer">
+              <span>{item.Title}</span>
+              {item.Summary && <small>{item.Summary}</small>}
+            </a>)}</div>}
+    </div>
+
+    <div className="askcommunity">
+      <div className="askhead">
+        <div>
+          <b>向知乎社区求助</b>
+          <p>询盘里说不清的合规/买家疑难，脱敏后发给社区同行，把社区经验变成你的外援。</p>
+        </div>
+        <button className="secondary" disabled={busy === 'draft'} onClick={handleQuestionDraft}>
+          {busy === 'draft' ? <CircleNotch className="spin"/> : null}生成提问草稿
+        </button>
+      </div>
+      {draftError && <div className="formerror" role="alert"><Warning/>{draftError}</div>}
+      {draft && <div className="draftcard">
+        <div className="drafthead">
+          <b>{draft.title}</b>
+          <span>已脱敏 · 发布前请人工复核</span>
+        </div>
+        <p>{draft.body}</p>
+        <div className="drafttopics">{(draft.topics || []).map(topic => <span key={topic}># {topic}</span>)}</div>
+        <div className="draftactions">
+          <button className="secondary" onClick={copyDraft}><Check/>复制草稿</button>
+          <a className="primary" href="https://www.zhihu.com/question/create" target="_blank" rel="noreferrer">
+            去知乎发布
+          </a>
+        </div>
+      </div>}
+    </div>
+
     {researchState && <ResearchPanel state={researchState} toast={toast}
       providerCodes={zhihuEnabled ? ['zhihu_live', 'global_search'] : ['zhihu_demo']}/>}
     <Block title={`证据列表 · ${evidence.length} 条`} extra={<button onClick={onOpenDrawer}>查看证据抽屉</button>}/>
