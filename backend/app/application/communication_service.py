@@ -29,6 +29,7 @@ from app.domains.communication.schemas import (
 from app.domains.evidence.models import Evidence, Insight
 from app.domains.extraction.repository import InquiryExtractionRepository
 from app.domains.inquiry.models import Inquiry
+from app.domains.product.models import InquiryProductMatch, Product
 from app.infrastructure.database import run_db
 from app.providers.contracts import LLMProvider, Message, MessageRole, ProviderError
 
@@ -75,6 +76,36 @@ def _build_context(
     record = InquiryExtractionRepository(session).get_latest(inquiry.id)
     if record is not None and record.status == "SUCCESS" and record.structured_data:
         parts.extend(["", "结构化提取（含信息状态，null 表示信息不足）：", json.dumps(record.structured_data, ensure_ascii=False, indent=2)])
+    # 企业产品档案：让回复基于真实可供应的型号、认证与交期，而不是泛泛而谈。
+    matched = list(
+        session.scalars(
+            select(InquiryProductMatch)
+            .where(InquiryProductMatch.inquiry_id == inquiry.id)
+            .order_by(InquiryProductMatch.is_primary.desc(), InquiryProductMatch.created_at)
+        )
+    )
+    if matched:
+        parts.extend(["", "企业产品档案（匹配候选，供回复引用）："])
+        for match in matched:
+            product = session.get(Product, match.product_id)
+            if product is None:
+                continue
+            capabilities = product.capabilities or {}
+            specifications = "、".join(f"{key}: {value}" for key, value in (product.specifications or {}).items()) or "—"
+            customization = "、".join(capabilities.get("customization") or []) or (
+                "支持 OEM/ODM" if capabilities.get("oem_odm") else "—"
+            )
+            certifications = "、".join(capabilities.get("certifications") or []) or "—"
+            delivery = capabilities.get("delivery") or "—"
+            parts.append(
+                f"- {product.sku} {product.name}（{'' if match.is_primary else '非'}主推，整体 {match.overall_status}）"
+                f"｜规格：{specifications}"
+                f"｜MOQ：{product.moq if product.moq is not None else '—'}"
+                f"｜定制：{customization}"
+                f"｜认证：{certifications}"
+                f"｜交期：{delivery}"
+            )
+
     evidence = list(session.scalars(select(Evidence).where(Evidence.id.in_(evidence_ids)))) if evidence_ids else []
     if evidence:
         parts.extend(["", "用户选定证据快照："])

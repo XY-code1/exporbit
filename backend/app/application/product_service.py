@@ -8,6 +8,8 @@ silently overwritten (docs/INQUIRY_WORKSPACE_SPEC.md, module D).
 """
 from __future__ import annotations
 
+import csv
+import io
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -15,6 +17,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.domains.audit import LOCAL_ACTOR, AuditRecorder
 from app.domains.extraction.repository import InquiryExtractionRepository
 from app.domains.inquiry.models import Inquiry
 from app.domains.product.models import InquiryProductMatch, Product
@@ -25,6 +28,7 @@ from app.domains.product.schemas import (
     MatchStatus,
     ProductCreate,
     ProductList,
+    ProductUpdate,
     ProductMatchCreate,
     ProductMatchList,
     ProductMatchRead,
@@ -246,8 +250,10 @@ def evaluate_dimensions(extraction: dict | None, product: Product) -> dict[str, 
 
 
 class ProductService:
-    def __init__(self, session: Session):
+    def __init__(self, session: Session, request_id: str | None = None):
         self.session = session
+        self.audit = AuditRecorder(session)
+        self.request_id = request_id
 
     # -- catalog ------------------------------------------------------------
 
@@ -275,6 +281,16 @@ class ProductService:
             raise AppError("PRODUCT_SKU_EXISTS", "Product SKU already exists", 409, {"sku": payload.sku})
         product = Product(**payload.model_dump())
         self.session.add(product)
+        self.session.flush()
+        self.audit.record(
+            action="PRODUCT_CREATED",
+            entity_type="product",
+            entity_id=product.id,
+            actor_id=LOCAL_ACTOR,
+            actor_type="HUMAN",
+            after={"sku": product.sku, "name": product.name, "is_demo": product.is_demo},
+            request_id=self.request_id,
+        )
         self.session.commit()
         self.session.refresh(product)
         return ProductRead.model_validate(product)
@@ -465,6 +481,110 @@ class ProductService:
         self.session.refresh(match)
         return self._to_match_read(match)
 
+    # -- profile maintenance ----------------------------------------------
+
+    def update_product(self, product_id: UUID, payload: ProductUpdate) -> ProductRead:
+        product = self.get_product(product_id)
+        before = {
+            "sku": product.sku,
+            "name": product.name,
+            "category": product.category,
+            "moq": product.moq,
+            "status": product.status,
+            "is_demo": product.is_demo,
+        }
+        for field, value in payload.model_dump(exclude_unset=True).items():
+            setattr(product, field, value)
+        product.revision += 1
+        self.session.flush()
+        self.audit.record(
+            action="PRODUCT_UPDATED",
+            entity_type="product",
+            entity_id=product.id,
+            actor_id=LOCAL_ACTOR,
+            actor_type="HUMAN",
+            before=before,
+            after={
+                "sku": product.sku,
+                "name": product.name,
+                "category": product.category,
+                "moq": product.moq,
+                "status": product.status,
+                "is_demo": product.is_demo,
+            },
+            request_id=self.request_id,
+        )
+        self.session.commit()
+        self.session.refresh(product)
+        return ProductRead.model_validate(product)
+
+    def delete_product(self, product_id: UUID) -> None:
+        product = self.get_product(product_id)
+        self.session.delete(product)
+        self.session.flush()
+        self.audit.record(
+            action="PRODUCT_DELETED",
+            entity_type="product",
+            entity_id=product.id,
+            actor_id=LOCAL_ACTOR,
+            actor_type="HUMAN",
+            before={"sku": product.sku, "name": product.name},
+            request_id=self.request_id,
+        )
+        self.session.commit()
+
+    def import_products(self, csv_text: str) -> dict:
+        """CSV 批量建档。
+
+        表头：sku,name,category,moq,specifications,oem_odm,customization,certifications,delivery,is_demo
+        列表用 `;` 分隔，规格用 `键:值;键:值`。已存在的 SKU 跳过，不覆盖人工资料。
+        """
+        reader = csv.DictReader(io.StringIO(csv_text or ""))
+        created, skipped, errors = 0, [], []
+        for row_number, row in enumerate(reader, start=2):
+            sku = (row.get("sku") or "").strip()
+            name = (row.get("name") or "").strip()
+            if not sku or not name:
+                errors.append({"row": row_number, "reason": "缺少 sku 或 name"})
+                continue
+            if self.session.scalar(select(Product.id).where(Product.sku == sku)):
+                skipped.append(sku)
+                continue
+            try:
+                moq_raw = (row.get("moq") or "").strip()
+                product = Product(
+                    sku=sku,
+                    name=name,
+                    category=(row.get("category") or "").strip() or None,
+                    specifications=_parse_specifications(row.get("specifications") or ""),
+                    moq=int(moq_raw) if moq_raw else None,
+                    capabilities={
+                        "oem_odm": _parse_bool(row.get("oem_odm")),
+                        "customization": _split_list(row.get("customization")),
+                        "certifications": _split_list(row.get("certifications")),
+                        "delivery": (row.get("delivery") or "").strip() or None,
+                    },
+                    status="ACTIVE",
+                    is_demo=_parse_bool(row.get("is_demo")),
+                )
+            except (TypeError, ValueError) as exc:
+                errors.append({"row": row_number, "sku": sku, "reason": str(exc)})
+                continue
+            self.session.add(product)
+            self.session.flush()
+            self.audit.record(
+                action="PRODUCT_CREATED",
+                entity_type="product",
+                entity_id=product.id,
+                actor_id=LOCAL_ACTOR,
+                actor_type="HUMAN",
+                after={"sku": product.sku, "name": product.name, "origin": "csv_import"},
+                request_id=self.request_id,
+            )
+            created += 1
+        self.session.commit()
+        return {"created": created, "skipped": skipped, "errors": errors}
+
     def delete_match(self, inquiry_id: UUID, match_id: UUID) -> None:
         _require_inquiry(self.session, inquiry_id)
         match = self.session.get(InquiryProductMatch, match_id)
@@ -472,3 +592,22 @@ class ProductService:
             raise AppError("MATCH_NOT_FOUND", "Product match not found", 404, {"match_id": str(match_id)})
         self.session.delete(match)
         self.session.commit()
+
+
+def _parse_specifications(raw: str) -> dict:
+    result: dict[str, str] = {}
+    for item in (raw or "").split(";"):
+        if not item.strip() or ":" not in item:
+            continue
+        key, value = item.split(":", 1)
+        if key.strip():
+            result[key.strip()] = value.strip()
+    return result
+
+
+def _split_list(raw: str) -> list[str]:
+    return [item.strip() for item in (raw or "").split(";") if item.strip()]
+
+
+def _parse_bool(raw: str | None) -> bool:
+    return (raw or "").strip().lower() in {"1", "true", "yes", "y", "是"}

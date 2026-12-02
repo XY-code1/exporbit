@@ -53,8 +53,25 @@ class ProductCreate(BaseModel):
     is_demo: bool = False
 
 
+class ProductImportRequest(BaseModel):
+    """CSV 文本导入产品档案。"""
+    csv: str = Field(min_length=1)
+
+
 class ProductList(BaseModel):
     items: list[ProductRead]
+
+
+class ProductUpdate(BaseModel):
+    """人工维护产品档案。字段留空表示不修改。"""
+    sku: str | None = Field(default=None, min_length=1, max_length=64)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    category: str | None = Field(default=None, max_length=80)
+    specifications: dict | None = None
+    moq: int | None = Field(default=None, ge=0)
+    capabilities: dict | None = None
+    status: Literal["ACTIVE", "INACTIVE"] | None = None
+    is_demo: bool | None = None
 
 
 class ProductMatchCreate(BaseModel):
@@ -98,3 +115,9 @@ class ProductMatchRead(BaseModel):
 
 class ProductMatchList(BaseModel):
     items: list[ProductMatchRead]
+
+
+class ProductImportResult(BaseModel):
+    created: int = 0
+    skipped: list[str] = Field(default_factory=list)
+    errors: list[dict] = Field(default_factory=list)
