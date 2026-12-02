@@ -29,6 +29,7 @@ from app.domains.communication.schemas import (
 from app.domains.evidence.models import Evidence, Insight
 from app.domains.extraction.repository import InquiryExtractionRepository
 from app.domains.inquiry.models import Inquiry
+from app.infrastructure.database import run_db
 from app.providers.contracts import LLMProvider, Message, MessageRole, ProviderError
 
 _MAX_CONTEXT_CHARS = 12_000
@@ -191,11 +192,10 @@ class CommunicationService:
         insight_ids: list[UUID],
         provider: LLMProvider,
     ) -> CommunicationDraftRead:
-        communication = self.session.get(Communication, communication_id)
-        if communication is None:
-            raise AppError("COMMUNICATION_NOT_FOUND", "Communication not found", 404)
-        inquiry = _require_inquiry(self.session, communication.inquiry_id)
-        context = _build_context(self.session, inquiry, evidence_ids, insight_ids)
+        # Generation persists nothing: build the context in a worker thread,
+        # close the read transaction, then await the LLM with no DB resources
+        # held and no SQL on the event loop.
+        context = await run_db(self._load_generation_context, communication_id, evidence_ids, insight_ids)
         try:
             result = await provider.generate_structured(
                 purpose="communication_draft",
@@ -230,6 +230,17 @@ class CommunicationService:
             provider=result.provider,
             model=result.model,
         )
+
+    def _load_generation_context(
+        self, communication_id: UUID, evidence_ids: list[UUID], insight_ids: list[UUID]
+    ) -> str:
+        communication = self.session.get(Communication, communication_id)
+        if communication is None:
+            raise AppError("COMMUNICATION_NOT_FOUND", "Communication not found", 404)
+        inquiry = _require_inquiry(self.session, communication.inquiry_id)
+        context = _build_context(self.session, inquiry, evidence_ids, insight_ids)
+        self.session.commit()
+        return context
 
     def save_version(self, communication_id: UUID, payload: CommunicationVersionCreate) -> CommunicationVersionRead:
         communication = self.session.get(Communication, communication_id)

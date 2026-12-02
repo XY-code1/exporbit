@@ -25,7 +25,7 @@ from app.domains.evidence.schemas import (
     ProviderRead,
 )
 from app.domains.evidence.service import EvidenceService
-from app.infrastructure.database import get_session
+from app.infrastructure.database import get_session, run_db
 from app.providers.knowledge import DemoZhihuProvider
 from app.providers.knowledge.contracts import KnowledgeProvider
 
@@ -117,34 +117,13 @@ async def save_inquiry_evidence(
     response: Response,
     session: Session = Depends(get_session),
 ):
+    # Every DB step runs in a worker thread (run_db); only the provider fetch
+    # inside capture_from_provider is awaited on the event loop.
     service = EvidenceService(session)
     if payload.kind == "MANUAL":
-        evidence = service.capture_manual(
-            inquiry_id,
-            title=payload.title or "",
-            content=payload.content or "",
-            canonical_url=payload.canonical_url,
-            source_category=payload.source_category,
-            captured_by=payload.captured_by or "local-user",
-            source_published_at=payload.source_published_at,
-            usage_note=payload.usage_note,
-        )
-        return EvidenceSaveResponse(
-            status="CAPTURED",
-            provider_code="manual_import",
-            provider_mode="MANUAL",
-            evidence=_evidence_read(session, service, evidence),
-        )
+        return await run_db(_save_manual_evidence, session, service, inquiry_id, payload)
 
-    row = service.get_provider(payload.provider_code or "", require_enabled=True)
-    factory = CAPTURE_PROVIDERS.get(row.code)
-    if factory is None:
-        raise AppError(
-            "PROVIDER_NOT_AVAILABLE",
-            "Provider has no executable capture adapter",
-            409,
-            {"code": row.code, "mode": row.mode},
-        )
+    factory = await run_db(_resolve_capture_factory, service, payload.provider_code or "")
     outcome = await service.capture_from_provider(inquiry_id, factory(), payload.query)
     if outcome.status != "CAPTURED":
         # Provider failure is a normal, isolated result: no evidence is created.
@@ -155,13 +134,54 @@ async def save_inquiry_evidence(
             provider_mode=outcome.provider_mode,
             error_code=outcome.error_code,
         )
-    evidence = service.get_evidence(outcome.evidence_id)
+
+    def _captured_response() -> EvidenceSaveResponse:
+        evidence = service.get_evidence(outcome.evidence_id)
+        return EvidenceSaveResponse(
+            status="CAPTURED",
+            provider_code=outcome.provider_code,
+            provider_mode=outcome.provider_mode,
+            evidence=_evidence_read(session, service, evidence),
+        )
+
+    return await run_db(_captured_response)
+
+
+def _save_manual_evidence(
+    session: Session, service: EvidenceService, inquiry_id: UUID, payload: EvidenceCaptureRequest
+) -> EvidenceSaveResponse:
+    evidence = service.capture_manual(
+        inquiry_id,
+        title=payload.title or "",
+        content=payload.content or "",
+        canonical_url=payload.canonical_url,
+        source_category=payload.source_category,
+        captured_by=payload.captured_by or "local-user",
+        source_published_at=payload.source_published_at,
+        usage_note=payload.usage_note,
+    )
     return EvidenceSaveResponse(
         status="CAPTURED",
-        provider_code=outcome.provider_code,
-        provider_mode=outcome.provider_mode,
+        provider_code="manual_import",
+        provider_mode="MANUAL",
         evidence=_evidence_read(session, service, evidence),
     )
+
+
+def _resolve_capture_factory(service: EvidenceService, provider_code: str) -> Callable[[], KnowledgeProvider]:
+    row = service.get_provider(provider_code, require_enabled=True)
+    factory = CAPTURE_PROVIDERS.get(row.code)
+    if factory is None:
+        raise AppError(
+            "PROVIDER_NOT_AVAILABLE",
+            "Provider has no executable capture adapter",
+            409,
+            {"code": row.code, "mode": row.mode},
+        )
+    # Read-only lookup (or registry seed): close the transaction before the
+    # provider is called.
+    service.session.commit()
+    return factory
 
 
 @router.get("/evidence/{evidence_id}", response_model=EvidenceDetail)

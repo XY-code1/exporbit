@@ -15,6 +15,7 @@ from app.domains.extraction.v2_schemas import ExtractionResponse, StructuredInqu
 from app.domains.inquiry.repository import InquiryRepository
 from app.domains.llm_run.models import LLMRun
 from app.domains.llm_run.repository import LLMRunRepository
+from app.infrastructure.database import run_db
 from app.providers.contracts import LLMProvider, Message, MessageRole, ProviderError
 
 
@@ -73,16 +74,10 @@ class InquiryExtractionService:
         return self._serialize(record)
 
     async def extract(self, inquiry_id: UUID) -> ExtractionResponse:
-        inquiry = self.inquiries.get(inquiry_id)
-        if inquiry is None:
-            raise AppError("INQUIRY_NOT_FOUND", "Inquiry not found", 404, {"inquiry_id": str(inquiry_id)})
-        if self.provider is None:
-            raise AppError("PROVIDER_UNAVAILABLE", "Extraction provider is unavailable", 503)
-        raw_text = inquiry.raw_text
-        # End the read transaction before the (slow) LLM call so no connection
-        # sits "idle in transaction" for up to timeout x retries. Nothing has
-        # been written yet; expire_on_commit=False keeps attributes readable.
-        self.session.commit()
+        # Three phases: DB reads in a worker thread (transaction closed), the
+        # LLM call on the event loop, DB writes in a worker thread. No SQL runs
+        # on the loop and no connection is idle in transaction across the call.
+        raw_text = await run_db(self._load_raw_text, inquiry_id)
         started = time.perf_counter()
         data = None
         error_code = None
@@ -108,14 +103,50 @@ class InquiryExtractionService:
         except ProviderError as exc:
             error_code = exc.code.value
             attempts = int(exc.details.get("attempts") or 1)
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        return await run_db(
+            self._persist,
+            inquiry_id,
+            raw_text=raw_text,
+            data=data,
+            error_code=error_code,
+            usage=usage,
+            attempts=attempts,
+            model=model,
+            latency_ms=latency_ms,
+        )
 
+    def _load_raw_text(self, inquiry_id: UUID) -> str:
+        inquiry = self.inquiries.get(inquiry_id)
+        if inquiry is None:
+            raise AppError("INQUIRY_NOT_FOUND", "Inquiry not found", 404, {"inquiry_id": str(inquiry_id)})
+        if self.provider is None:
+            raise AppError("PROVIDER_UNAVAILABLE", "Extraction provider is unavailable", 503)
+        raw_text = inquiry.raw_text
+        # End the read transaction before the (slow) LLM call. Nothing has been
+        # written; expire_on_commit=False keeps attributes readable.
+        self.session.commit()
+        return raw_text
+
+    def _persist(
+        self,
+        inquiry_id: UUID,
+        *,
+        raw_text: str,
+        data: StructuredInquiryExtraction | None,
+        error_code: str | None,
+        usage,
+        attempts: int,
+        model: str,
+        latency_ms: int,
+    ) -> ExtractionResponse:
         run = self.runs.add(LLMRun(
             purpose="inquiry_extraction_v2", provider_code="deepseek", model=model,
             status="SUCCESS" if data else "PROVIDER_ERROR", error_code=error_code,
             prompt_tokens=usage.prompt_tokens if usage else 0,
             completion_tokens=usage.completion_tokens if usage else 0,
             total_tokens=usage.total_tokens if usage else 0,
-            latency_ms=int((time.perf_counter() - started) * 1000),
+            latency_ms=latency_ms,
             input_hash=hashlib.sha256(raw_text.encode()).hexdigest(),
             inquiry_id=inquiry_id, repair_used=False, attempts=attempts,
         ))
