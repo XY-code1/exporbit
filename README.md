@@ -545,6 +545,7 @@ cd backend && pytest
 - 服务端 Snapshot 聚合、询盘列表游标分页、前后端统一上传限制
 - Evidence 编辑/删除与 Insight 更新（快照不可变；被引用证据拒绝删除）
 - 产品档案与五维匹配（规格 / MOQ / OEM-ODM / 交付 / 认证），UNKNOWN 不自动当 MATCH
+- 企业产品资料维护：手动建档 / 编辑 / 删除 / CSV 批量导入；回复生成会引用匹配到的产品档案
 - 客户情报 `customer_profiles` + `customer_risk_signals`（迁移 `0009`）；风险不评分
 - 知识研究：业务问题、research_run、discovery candidate 人工晨升、单源故障隔离（迁移 `0010`）
 - 商务回复：不可变版本、恢复为新版本、`confirm`/`revoke` 带 `If-Match`（迁移 `0007`）

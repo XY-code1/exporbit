@@ -1,18 +1,21 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, status
+from fastapi import APIRouter, Depends, Header, Request, status
 from sqlalchemy.orm import Session
 
 from app.application.product_service import ProductService
 from app.core.errors import AppError
 from app.domains.product.schemas import (
     ProductCreate,
+    ProductImportRequest,
+    ProductImportResult,
     ProductList,
     ProductMatchCreate,
     ProductMatchList,
     ProductMatchRead,
     ProductMatchUpdate,
     ProductRead,
+    ProductUpdate,
 )
 from app.infrastructure.database import get_session
 
@@ -76,3 +79,28 @@ def reevaluate_inquiry_product_match(
 @router.delete("/inquiries/{inquiry_id}/product-matches/{match_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_inquiry_product_match(inquiry_id: UUID, match_id: UUID, session: Session = Depends(get_session)):
     ProductService(session).delete_match(inquiry_id, match_id)
+
+
+@router.put("/products/{product_id}", response_model=ProductRead)
+def update_product(
+    product_id: UUID,
+    payload: ProductUpdate,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    return ProductService(session, request.headers.get("X-Request-ID")).update_product(product_id, payload)
+
+
+@router.delete("/products/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_product(product_id: UUID, request: Request, session: Session = Depends(get_session)):
+    ProductService(session, request.headers.get("X-Request-ID")).delete_product(product_id)
+
+
+@router.post("/products/import", response_model=ProductImportResult)
+def import_products(
+    payload: ProductImportRequest,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    """CSV 批量建档；已存在的 SKU 跳过，不覆盖人工维护的资料。"""
+    return ProductService(session, request.headers.get("X-Request-ID")).import_products(payload.csv)

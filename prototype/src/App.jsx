@@ -3,6 +3,7 @@ import {inquiryApi} from './api/inquiries'
 import {useInquiryExtractions} from './useInquiryExtractions'
 import {useInquiryEvidence} from './useInquiryEvidence'
 import {useProductMatches} from './useProductMatches'
+import {useProducts} from './useProducts'
 import {useCommunication} from './useCommunication'
 import {useStored} from './useStored'
 import {InquiryImportModal} from './InquiryImport'
@@ -13,6 +14,7 @@ import {useCustomerProfile} from './useCustomerProfile'
 import {useResearch} from './useResearch'
 import {ResearchPanel} from './ResearchPanel'
 import {ProductMatching} from './ProductMatching'
+import {Products} from './Products'
 import {Knowledge} from './Knowledge'
 import {Reply} from './Reply'
 import {EvidenceDrawer} from './EvidenceDrawer'
@@ -93,7 +95,7 @@ function WorkHead({tab, setTab, current}) {
       <div className="ai"><ShieldCheck/> POC-02 <span>DeepSeek 结构化提取已启用</span></div>
     </div>
     <nav className="tabs">
-      {[['snapshot', '业务概览'], ['customer', '客户情报'], ['match', '产品匹配'], ['knowledge', '知识研究'], ['reply', '商务回复']].map(x =>
+      {[['snapshot', '业务概览'], ['customer', '客户情报'], ['products', '产品资料'], ['match', '产品匹配'], ['knowledge', '知识研究'], ['reply', '商务回复']].map(x =>
         <button className={tab === x[0] ? 'active' : ''} onClick={() => setTab(x[0])} key={x[0]}>{x[1]}</button>)}
     </nav>
   </>
@@ -209,6 +211,7 @@ export function App() {
   const researchState = useResearch(active)
   const evidenceState = useInquiryEvidence(active)
   const matchState = useProductMatches(active)
+  const productState = useProducts()
   const communicationState = useCommunication(active)
   const detailRequestVersion = useRef(0)
   const listRequestVersion = useRef(0)
@@ -316,7 +319,9 @@ export function App() {
                     onInvestigate={customerState.investigate}
                     onReload={customerState.reload}
                   />
-                : tab === 'match'
+                : tab === 'products'
+                  ? <Products toast={pop}/>
+                  : tab === 'match'
                   ? <ProductMatching state={matchState} toast={pop}/>
                   : tab === 'knowledge'
                   ? <Knowledge state={evidenceState} researchState={researchState} questions={questions} setQuestions={setQuestions} toast={pop} onOpenDrawer={() => setDrawer(true)} zhihuEnabled={zhihuEnabled} setZhihuEnabled={setZhihuEnabled}/>
