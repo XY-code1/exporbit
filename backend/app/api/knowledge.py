@@ -22,7 +22,9 @@ def zhihu_hot_list(limit: int = 6, session: Session = Depends(get_session)):
     try:
         items = asyncio.run(ZhihuHotListClient().fetch(limit=limit * 3))
     except KnowledgeProviderError as exc:
-        raise AppError(exc.code.value, exc.message, 503, exc.details) from None
+        # KnowledgeProviderError deliberately exposes only Exception text,
+        # a stable code and redacted details.  It has no `.message` attribute.
+        raise AppError(exc.code.value, str(exc), 503, exc.details) from None
     chosen = select_industry(items, limit)
     return {"items": chosen, "total": len(chosen)}
 

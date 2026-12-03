@@ -49,6 +49,11 @@ temp/
 prototype/implementation-*.png
 prototype/source-option-*.png
 
+# Local review artifacts and nested working copies
+/_proxy_shot.png
+/image-*.webp
+/exporbit-run/
+
 # Editor and operating system
 .vscode/
 .idea/

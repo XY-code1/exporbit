@@ -225,11 +225,13 @@ describe('persisted extraction recovery in the actual inquiry workspace', () => 
     await screen.findByText('尚未运行 AI 提取')
 
     fireEvent.click(screen.getByRole('button', {name: /新建询盘/}))
-    fireEvent.click(screen.getByRole('button', {name: '创建询盘'}))
+    fireEvent.click(screen.getByRole('button', {name: /粘贴邮件/}))
+    fireEvent.click(screen.getByRole('button', {name: '创建并开始分析'}))
     await waitFor(() => expect(inquiryApi.list).toHaveBeenCalledTimes(2))
 
     fireEvent.click(screen.getByRole('button', {name: /新建询盘/}))
-    fireEvent.click(screen.getByRole('button', {name: '创建询盘'}))
+    fireEvent.click(screen.getByRole('button', {name: /粘贴邮件/}))
+    fireEvent.click(screen.getByRole('button', {name: '创建并开始分析'}))
     await waitFor(() => expect(inquiryApi.list).toHaveBeenCalledTimes(3))
     await waitFor(() => expect(screen.getByRole('heading', {level: 1}).textContent).toBe('Customer c2'))
 

@@ -18,12 +18,12 @@ import {Products} from './Products'
 import {Knowledge} from './Knowledge'
 import {Reply} from './Reply'
 import {EvidenceDrawer} from './EvidenceDrawer'
-import {ActionsPanel} from './ActionsPanel'
+import {CopilotPanel} from './CopilotPanel'
 import {Onboarding} from './Onboarding'
 import {IntentHome} from './IntentHome'
 import {
   CheckCircle, CircleNotch, EnvelopeSimple, MagnifyingGlass, Plus,
-  ShieldCheck, SlidersHorizontal, Sparkle, Warning,
+  ShieldCheck, SlidersHorizontal, Sparkle, Warning, CaretDown, Bell, UserCircle,
 } from '@phosphor-icons/react'
 
 const cn = {READY_TO_REPLY: '待回复', ANALYZING: '分析中', NEEDS_INFORMATION: '待补充', NEW: '新询盘'}
@@ -43,44 +43,54 @@ function Pill({children, t = 'gray'}) {
   return <span className={'pill ' + t}>{children}</span>
 }
 
-function Header({onOpenKnowledge}) {
+function Header() {
   return <header>
     <div className="brand"><b>E</b><strong>Exporbit</strong><span>AI 跨境商务助手</span></div>
-    <div className="meta">
-      <button className="zhihubadge" onClick={onOpenKnowledge} title="查看知识研究">
-        <span className="zhihulogo">知</span>已接入知乎官方开放平台
-        <span className="sub">实时搜索 · 全网搜索</span>
-      </button>
-      <i>E</i>
+    <div className="header-tools">
+      <button aria-label="全局搜索" title="全局搜索"><MagnifyingGlass/></button>
+      <button aria-label="通知" title="通知"><Bell/></button>
+      <button className="account" aria-label="账户" title="账户"><UserCircle/></button>
     </div>
   </header>
 }
 
-function Nav({openImport, active, setActive, toast, inquiries, loading, error, reload}) {
+function Nav({openImport, active, setActive, inquiries, loading, error, reload, workspace, onWorkspace}) {
   const [q, setQ] = useState('')
   const [f, setF] = useState('全部')
   const list = inquiries.filter(x => (x[0] + x[1]).toLowerCase().includes(q.toLowerCase()) && (f === '全部' || x[2] === f))
   return <aside className="nav">
-    <h3><EnvelopeSimple/> 询盘工作台</h3>
-    <button className="primary wide" onClick={openImport}><Plus/>新建询盘</button>
-    <label className="search"><MagnifyingGlass/><input value={q} onChange={e => setQ(e.target.value)} placeholder="搜索客户、主题或关键词"/></label>
-    <div className="filter">
-      <select value={f} onChange={e => setF(e.target.value)}>
-        <option>全部</option><option>待回复</option><option>分析中</option><option>待补充</option><option>新询盘</option>
-      </select>
-      <button onClick={() => toast('时间筛选已使用默认最近 7 天')}><SlidersHorizontal/></button>
+    <small className="nav-section-label">主工作区</small>
+    <div className="nav-workspaces">
+      {[
+        ['inquiry', '询盘工作台'], ['research', 'AI 研究'],
+        ['actions', '业务行动'], ['knowledge', '企业知识库'],
+      ].map(item => <button key={item[0]} className={workspace === item[0] ? 'active' : ''} onClick={() => onWorkspace(item[0])}>{item[1]}</button>)}
     </div>
-    <small className="listhead">真实数据库 · {list.length} 条</small>
-    {loading
-      ? <div className="navstate"><CircleNotch className="spin"/>加载询盘…</div>
-      : error
-        ? <div className="navstate error"><Warning/>{error}<button onClick={reload}>重试</button></div>
-        : list.length === 0
-          ? <div className="navstate"><EnvelopeSimple/>暂无询盘</div>
-          : list.map(x => <button className={'inq ' + (active === x[4] ? 'active' : '')} onClick={() => setActive(x[4])} key={x[4]}>
-              <b>{x[0]}</b><span>{x[1]}</span>
-              <Pill t={x[2] === '待回复' ? 'green' : x[2] === '待补充' ? 'amber' : 'blue'}>{x[2]}</Pill>
-            </button>)}
+    {workspace === 'knowledge' ? <div className="nav-context">
+      <small className="nav-section-label">企业知识</small>
+      <button className="active">产品档案</button>
+      <p>维护企业长期复用的产品、规格与供应能力，不属于任何单一询盘。</p>
+    </div> : <>
+      <button className="primary wide" onClick={openImport}><Plus/>新建询盘</button>
+      <label className={`search ${inquiries.length ? '' : 'disabled'}`}><MagnifyingGlass/><input disabled={!inquiries.length} value={q} onChange={e => setQ(e.target.value)} placeholder="搜索客户、产品或询盘内容"/></label>
+      <div className={`filter ${inquiries.length ? '' : 'disabled'}`}>
+        <select value={f} onChange={e => setF(e.target.value)}>
+          <option>全部</option><option>待回复</option><option>分析中</option><option>待补充</option><option>新询盘</option>
+        </select>
+        <button disabled={!inquiries.length} title="更多筛选"><SlidersHorizontal/></button>
+      </div>
+      <small className="listhead">最近询盘 · 真实数据库 · {list.length} 条</small>
+      {loading
+        ? <div className="navstate"><CircleNotch className="spin"/>加载询盘…</div>
+        : error
+          ? <div className="navstate error"><Warning/>{error}<button onClick={reload}>重试</button></div>
+          : list.length === 0
+            ? <div className="navstate"><EnvelopeSimple/>暂无询盘</div>
+            : list.map(x => <button className={'inq ' + (active === x[4] ? 'active' : '')} onClick={() => setActive(x[4])} key={x[4]}>
+                <b>{x[0]}</b><span>{x[1]}</span>
+                <Pill t={x[2] === '待回复' ? 'green' : x[2] === '待补充' ? 'amber' : 'blue'}>{x[2]}</Pill>
+              </button>)}
+    </>}
   </aside>
 }
 
@@ -96,7 +106,7 @@ function WorkHead({tab, setTab, current}) {
       <div className="ai"><ShieldCheck/> POC-02 <span>DeepSeek 结构化提取已启用</span></div>
     </div>
     <nav className="tabs">
-      {[['snapshot', '业务概览'], ['customer', '客户情报'], ['products', '产品资料'], ['match', '产品匹配'], ['knowledge', '知识研究'], ['reply', '商务回复']].map(x =>
+      {[['snapshot', '业务概览'], ['customer', '客户情报'], ['match', '产品匹配'], ['knowledge', '知识研究'], ['reply', '商务回复']].map(x =>
         <button className={tab === x[0] ? 'active' : ''} onClick={() => setTab(x[0])} key={x[0]}>{x[1]}</button>)}
     </nav>
   </>
@@ -189,6 +199,26 @@ function ExtractionHistory({items, selectedId, onSelect}) {
   </section>
 }
 
+function AnalysisTimeline({task, extraction, onReview}) {
+  if (!task) return null
+  const failed = task.status === 'FAILED'
+  const finished = task.status === 'SUCCESS'
+  const steps = [
+    {title:'接收询盘', detail:'原始内容已写入 PostgreSQL', status:'DONE', provider:'Inquiry Service', evidence:false},
+    {title:'理解客户需求', detail:failed ? task.error : finished ? '结构化字段已保存，等待人工审核' : '正在调用已配置的提取 Provider', status:failed?'FAILED':finished?'DONE':'RUNNING', provider:extraction?.provider || 'DeepSeek Provider', evidence:false},
+    {title:'建立业务上下文', detail:finished?'已生成可审核字段；人工修改优先':'等待需求提取完成', status:finished?'NEEDS_REVIEW':'WAITING', provider:'Application Service', evidence:false},
+    {title:'研究与证据', detail:'由用户确认业务问题后启动，不自动伪造结果', status:'WAITING', provider:'Knowledge Providers', evidence:false},
+  ]
+  return <section className="screen task-timeline">
+    <div className="task-title"><div><small>AI PROCESS</small><h2>{failed?'分析需要处理':finished?'分析完成，等待审核':'AI 正在理解这封询盘'}</h2><p>任务状态来自实际后端请求，不展示虚假百分比。</p></div><span className={`pill ${failed?'red':finished?'green':'blue'}`}>{failed?'FAILED':finished?'NEEDS REVIEW':'RUNNING'}</span></div>
+    <div className="timeline-list">{steps.map((step,index)=><details key={step.title} open={step.status==='RUNNING'||step.status==='FAILED'}>
+      <summary><i className={`task-node ${step.status}`}>{step.status==='RUNNING'?<CircleNotch className="spin"/>:step.status==='DONE'?<CheckCircle/>:step.status==='FAILED'?<Warning/>:index+1}</i><span><b>{step.title}</b><small>{step.detail}</small></span><em>{step.status}</em><CaretDown/></summary>
+      <div className="task-detail"><span><b>输入</b>{index===0?'客户原始询盘与上传来源':'上一节点的已保存结果'}</span><span><b>Provider</b>{step.provider}</span><span><b>Evidence</b>{step.evidence?'已产生':'未产生'}</span><span><b>人工确认</b>{step.status==='NEEDS_REVIEW'||(index===2&&finished)?'需要':'—'}</span></div>
+    </details>)}</div>
+    {finished&&<button className="primary" onClick={onReview}>审核分析结果</button>}
+  </section>
+}
+
 function Import(props) {
   return <InquiryImportModal {...props}/>
 }
@@ -207,6 +237,9 @@ export function App() {
   const [zhihuEnabled, setZhihuEnabled] = useStored('tp_zhihu_enabled', true)
   const [onboarded, setOnboarded] = useStored('exporbit_onboarded', false)
   const [navFocus, setNavFocus] = useState(false)
+  const [workspace, setWorkspace] = useState('inquiry')
+  const [autoAnalyzeId, setAutoAnalyzeId] = useState(null)
+  const [analysisTask, setAnalysisTask] = useState(null)
   const extractionState = useInquiryExtractions(active)
   const snapshotState = useInquirySnapshot(active)
   const customerState = useCustomerProfile(active)
@@ -283,6 +316,14 @@ export function App() {
       return
     }
     setTab('knowledge')
+    setWorkspace('research')
+  }
+
+  const openWorkspace = next => {
+    setWorkspace(next)
+    if (next === 'inquiry') setTab('snapshot')
+    if (next === 'research') setTab('knowledge')
+    if (next === 'knowledge') setTab('products')
   }
 
   const runExtraction = async () => {
@@ -294,19 +335,44 @@ export function App() {
       await snapshotState.reload()
     }
   }
+  useEffect(() => {
+    if (!autoAnalyzeId || active !== autoAnalyzeId) return
+    let cancelled = false
+    setAnalysisTask({id:autoAnalyzeId,status:'RUNNING'})
+    ;(async()=>{
+      const result = await extractionState.extract()
+      if (cancelled) return
+      if (result?.extraction_status === 'SUCCESS') {
+        setAnalysisTask({id:autoAnalyzeId,status:'SUCCESS'})
+        await snapshotState.reload()
+      } else setAnalysisTask({id:autoAnalyzeId,status:'FAILED',error:extractionState.error || result?.error_code || 'Provider 未完成分析'})
+      setAutoAnalyzeId(null)
+    })()
+    return()=>{cancelled=true}
+  },[active,autoAnalyzeId])
   const current = inquiries.find(x => x[4] === active) || inquiries[0] || ['暂无询盘', '请先创建询盘', '新询盘', -1, null, '', '', '']
   const pop = message => {
     setToast(message)
     setTimeout(() => setToast(''), 2000)
   }
   return <div>
-    <Header onOpenKnowledge={() => setTab('knowledge')}/>
+    <Header/>
     <div className="layout">
-      <Nav openImport={() => setImporting(true)} active={active} toast={pop} setActive={select} inquiries={inquiries} loading={listLoading} error={listError} reload={() => load(active)}/>
+      <Nav openImport={() => setImporting(true)} active={active} setActive={select} inquiries={inquiries} loading={listLoading} error={listError} reload={() => load(active)} workspace={workspace} onWorkspace={openWorkspace}/>
       <main>
-        <WorkHead tab={tab} setTab={setTab} current={current}/>
-        {detailLoading
+        {current[4] && workspace === 'inquiry' && <WorkHead tab={tab} setTab={setTab} current={current}/>}
+        {workspace === 'actions'
+          ? <div className="screen workspace-page"><Title cn="业务行动" en="Business Actions" sub="来自已确认洞察的待办与执行状态"/><div className="empty compact"><CheckCircle/><h3>业务行动已整合至当前询盘</h3><p>{active ? '请在右侧 Copilot 查看、确认和管理当前询盘的行动建议。' : '选择一封询盘后查看对应行动建议。'}</p></div></div>
+          : workspace === 'knowledge'
+            ? <div className="global-workspace"><div className="global-workspace-head"><small>BUSINESS KNOWLEDGE</small><h1>企业知识库</h1><p>企业长期复用的产品档案和供应能力，与具体询盘保持独立。</p></div><Products toast={pop}/></div>
+          : workspace === 'research'
+            ? current[4]
+              ? <div className="global-workspace"><div className="global-workspace-head"><small>AI RESEARCH · 当前询盘</small><h1>{current[0]}</h1><p>{current[1]}</p></div><Knowledge state={evidenceState} researchState={researchState} questions={questions} setQuestions={setQuestions} toast={pop} onOpenDrawer={() => setDrawer(true)} zhihuEnabled={zhihuEnabled} setZhihuEnabled={setZhihuEnabled} inquiryId={active}/></div>
+              : <div className="screen connection-error"><MagnifyingGlass/><h2>选择一封询盘开始研究</h2><p>AI 研究围绕具体业务问题组织，需要先从左侧选择询盘。</p></div>
+            : detailLoading
           ? <div className="screen empty"><CircleNotch className="spin"/><h3>正在加载询盘详情</h3></div>
+          : listError && !current[4]
+            ? <div className="screen connection-error"><Warning/><h2>暂时无法连接业务服务</h2><p>{listError}</p><button className="primary" onClick={() => load(active)}>重新连接</button></div>
           : !current[4]
             ? <IntentHome
                 inquiries={inquiries}
@@ -314,10 +380,10 @@ export function App() {
                 onImport={() => setImporting(true)}
                 onPickList={focusInquiryList}
                 onOpen={pickInquiry}
-                onGoKnowledge={goKnowledge}
               />
             : tab === 'snapshot'
               ? <>
+                {analysisTask?.id===active&&<AnalysisTimeline task={analysisTask} extraction={displayExtraction} onReview={()=>setAnalysisTask(null)}/>}
                 {isHistorical && <div className="notice">正在查看历史记录，未修改最新结果。<button className="textbutton" onClick={() => setSelectedExtractionId(null)}>返回最新记录</button></div>}
                 <Snapshot current={current} extraction={displayExtraction} isHistorical={isHistorical} extractionLoading={extractionState.loading} extracting={extractionState.extracting} extractError={extractionState.error} onExtract={runExtraction} onReload={extractionState.reload} snapshot={snapshotState.snapshot} onFieldSaved={snapshotState.reload}/>
                 <ExtractionHistory items={extractionState.history} selectedId={displayExtraction?.extraction_id} onSelect={setSelectedExtractionId}/>
@@ -331,23 +397,26 @@ export function App() {
                     onInvestigate={customerState.investigate}
                     onReload={customerState.reload}
                   />
-                : tab === 'products'
-                  ? <Products toast={pop}/>
-                  : tab === 'match'
+                : tab === 'match'
                   ? <ProductMatching state={matchState} toast={pop}/>
                   : tab === 'knowledge'
                   ? <Knowledge state={evidenceState} researchState={researchState} questions={questions} setQuestions={setQuestions} toast={pop} onOpenDrawer={() => setDrawer(true)} zhihuEnabled={zhihuEnabled} setZhihuEnabled={setZhihuEnabled} inquiryId={active}/>
                   : <Reply state={communicationState} evidence={evidenceState.evidence} insights={evidenceState.insights} toast={pop}/>}
       </main>
-      <ActionsPanel
-        inquiryId={active}
+      <CopilotPanel
+        inquiryId={workspace === 'knowledge' ? null : current[4]}
+        current={current}
+        extraction={displayExtraction}
+        extractionState={extractionState}
+        researchState={researchState}
         insights={evidenceState.insights}
         evidenceCount={evidenceState.evidence.length}
         onOpenEvidence={() => setDrawer(true)}
         onOpenReply={() => setTab('reply')}
+        onNavigate={next => {setTab(next); setWorkspace(next === 'knowledge' ? 'research' : 'inquiry')}}
       />
     </div>
-    {importing && <Import close={refresh => {setImporting(false); if (refresh) load(active)}} done={created => {setImporting(false); setTab('snapshot'); load(created.id)}} toast={pop}/>}
+    {importing && <Import close={refresh => {setImporting(false); if (refresh) load(active)}} done={created => {setImporting(false); setTab('snapshot'); setWorkspace('inquiry'); setAutoAnalyzeId(created.id); select(created.id); load(created.id)}} toast={pop}/>}
     {drawer && <EvidenceDrawer evidence={evidenceState.evidence} insights={evidenceState.insights} onClose={() => setDrawer(false)}/>}
     {!onboarded && <Onboarding
       onClose={() => setOnboarded(true)}

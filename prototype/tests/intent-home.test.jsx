@@ -11,22 +11,19 @@ const inquiries = [
 
 const noop = () => {}
 
-describe('首页意图入口', () => {
+describe('询盘工作台空状态', () => {
   afterEach(() => cleanup())
 
-  it('给出四个业务意图', () => {
-    render(<IntentHome inquiries={inquiries} loading={false} onImport={noop}
-      onPickList={noop} onOpen={noop} onGoKnowledge={noop}/>)
-    expect(screen.getByText('今天你要处理什么？')).toBeTruthy()
-    expect(screen.getByText('处理一封新的海外询盘')).toBeTruthy()
-    expect(screen.getByText('了解一个海外客户')).toBeTruthy()
-    expect(screen.getByText('研究一个目标市场')).toBeTruthy()
-    expect(screen.getByText('继续跟进已有客户')).toBeTruthy()
+  it('只突出导入询盘这个首要任务', () => {
+    render(<IntentHome inquiries={inquiries} loading={false} onImport={noop} onOpen={noop}/>)
+    expect(screen.getByText('开始处理第一封海外询盘')).toBeTruthy()
+    expect(screen.getByText('支持粘贴邮件、PDF、EML、图片和手动录入')).toBeTruthy()
+    expect(screen.getByText('需要继续处理')).toBeTruthy()
+    expect(screen.queryByText('研究一个目标市场')).toBeNull()
   })
 
   it('只列出待回复/待补充的跟进项', () => {
-    render(<IntentHome inquiries={inquiries} loading={false} onImport={noop}
-      onPickList={noop} onOpen={noop} onGoKnowledge={noop}/>)
+    render(<IntentHome inquiries={inquiries} loading={false} onImport={noop} onOpen={noop}/>)
     expect(screen.getByText('Nordlicht GmbH')).toBeTruthy()
     expect(screen.getByText('Buyer B')).toBeTruthy()
     expect(screen.queryByText('Buyer C')).toBeNull()
@@ -34,16 +31,14 @@ describe('首页意图入口', () => {
 
   it('导入按钮触发导入', async () => {
     const onImport = vi.fn()
-    render(<IntentHome inquiries={[]} loading={false} onImport={onImport}
-      onPickList={noop} onOpen={noop} onGoKnowledge={noop}/>)
-    await userEvent.click(screen.getByRole('button', {name: /导入询盘/}))
+    render(<IntentHome inquiries={[]} loading={false} onImport={onImport} onOpen={noop}/>)
+    await userEvent.click(screen.getByRole('button', {name: /新建询盘/}))
     expect(onImport).toHaveBeenCalled()
   })
 
   it('点击跟进项打开对应询盘', async () => {
     const onOpen = vi.fn()
-    render(<IntentHome inquiries={inquiries} loading={false} onImport={noop}
-      onPickList={noop} onOpen={onOpen} onGoKnowledge={noop}/>)
+    render(<IntentHome inquiries={inquiries} loading={false} onImport={noop} onOpen={onOpen}/>)
     await userEvent.click(screen.getByText('Nordlicht GmbH'))
     expect(onOpen).toHaveBeenCalledWith('i1')
   })

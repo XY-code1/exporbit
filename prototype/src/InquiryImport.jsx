@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {inquiryApi} from './api/inquiries'
-import {CheckCircle,CircleNotch,EnvelopeSimple,FileArrowUp,FilePdf,FloppyDisk,Image,Warning,X} from '@phosphor-icons/react'
+import {ArrowLeft,CheckCircle,CircleNotch,EnvelopeSimple,FileArrowUp,FloppyDisk,Keyboard,Plugs,Warning,X} from '@phosphor-icons/react'
 
 const ACCEPT = {
   PDF: '.pdf',
@@ -49,11 +49,12 @@ function FileResult({item}) {
 }
 
 export function InquiryImportModal({close,done,toast}) {
-  const [mode,setMode] = useState('文本')
+  const [mode,setMode] = useState('选择')
   const [loading,setLoading] = useState(false)
   const [error,setError] = useState('')
   const [fileSelectionError,setFileSelectionError] = useState('')
   const [text,setText] = useState('Dear Sales Team, We are Nordlicht GmbH in Germany and need 1,000 ANC wireless earbuds with OEM logo...')
+  const [manual,setManual] = useState({customer:'',subject:'',details:''})
   const [files,setFiles] = useState([])
   const [results,setResults] = useState([])
   const firstSuccess = results.find(item => item.parse_status === 'SUCCESS' && item.inquiry_id)
@@ -89,15 +90,20 @@ export function InquiryImportModal({close,done,toast}) {
 
   const submit = async () => {
     setError('')
-    if (mode === '文本') {
-      if (text.trim().length < 10) {
+    if (mode === '文本' || mode === '手动' || mode === '选择') {
+      const rawText = mode !== '手动' ? text.trim() : [
+        `Customer: ${manual.customer.trim() || 'NEEDS_CONFIRMATION'}`,
+        `Subject: ${manual.subject.trim()}`,
+        manual.details.trim(),
+      ].join('\n')
+      if (rawText.length < 10 || (mode === '手动' && (!manual.subject.trim() || !manual.details.trim()))) {
         setError('询盘原文至少需要 10 个字符。')
         return
       }
       setLoading(true)
       try {
-        const subject = text.trim().split(/\r?\n/)[0].slice(0, 120) || '新询盘'
-        const created = await inquiryApi.create({subject,raw_text:text,source_type:'TEXT'})
+        const subject = mode === '手动' ? manual.subject.trim() : rawText.split(/\r?\n/)[0].slice(0, 120) || '新询盘'
+        const created = await inquiryApi.create({subject,raw_text:rawText,source_type:'TEXT'})
         toast('询盘已保存到 PostgreSQL')
         done(created)
       } catch (e) {
@@ -139,25 +145,35 @@ export function InquiryImportModal({close,done,toast}) {
     setError('')
   }
 
-  const typeTabs = [['文本',EnvelopeSimple],['PDF',FilePdf],['图片',Image],['EML',FileArrowUp]]
-  return <div className="overlay"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
-    <div className="modalhead"><div><h2 id="import-title">导入新询盘</h2><p>文本询盘直接保存；文件会逐个解析并保留原文件和解析记录。</p></div><button onClick={closeModal} aria-label="关闭"><X/></button></div>
-    <div className="importtabs" aria-label="文件选择器类型筛选">{typeTabs.map(([label,Icon])=><button key={label} className={mode===label?'active':''} onClick={()=>switchMode(label)}><Icon/>{label}</button>)}</div>
-    {mode === '文本' ? <textarea value={text} onChange={event=>setText(event.target.value)} aria-label="询盘原文"/> : <>
+  const options = [
+    ['文本',EnvelopeSimple,'粘贴邮件','复制客户询盘正文'],
+    ['文件',FileArrowUp,'上传文件','PDF / EML / 图片'],
+    ['手动',Keyboard,'手动录入','填写询盘信息'],
+    ['邮箱',Plugs,'邮箱集成','后续版本'],
+  ]
+  return <div className="overlay import-overlay"><section className="modal import-workspace" role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <div className="modalhead"><div>{mode !== '选择' && <button className="import-back" onClick={()=>setMode('选择')}><ArrowLeft/>返回选择方式</button>}<h2 id="import-title">新建询盘</h2><p>{mode === '选择' ? '选择一种方式，开始处理客户需求。' : '保存后将进入真实 AI 分析任务状态。'}</p></div><button onClick={closeModal} aria-label="关闭"><X/></button></div>
+    {mode === '选择' ? <><div className="import-methods">{options.map(([value,Icon,title,description])=><button key={value} disabled={value==='邮箱'} onClick={()=>switchMode(value)}>
+      <span><Icon/></span><b>{title}</b><small>{description}</small>{value==='邮箱'&&<i>PLANNED</i>}
+    </button>)}</div>{fileSelectionError&&<div className="formerror" role="alert">{fileSelectionError}</div>}</> : mode === '文本' ? <div className="import-stage"><label>客户询盘正文<textarea value={text} onChange={event=>setText(event.target.value)} aria-label="询盘原文"/></label></div> : mode === '手动' ? <div className="manual-inquiry import-stage">
+      <label>客户或公司<input value={manual.customer} onChange={event=>setManual({...manual,customer:event.target.value})} placeholder="例如 Nordlicht GmbH"/></label>
+      <label>询盘主题<input value={manual.subject} onChange={event=>setManual({...manual,subject:event.target.value})} placeholder="例如 ANC 耳机 OEM 采购"/></label>
+      <label>客户需求<textarea value={manual.details} onChange={event=>setManual({...manual,details:event.target.value})} placeholder="记录数量、市场、规格、认证、交期等原始信息"/></label>
+    </div> : <div className="import-stage">
       <div className="drop" onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();addFiles(event.dataTransfer.files)}}>
         <FileArrowUp size={36}/><b>选择或拖放文件</b><span>支持 PDF、图片或 EML，可混合导入；每份不超过 25 MiB，每次最多 10 份。</span>
-        <label className="secondary filepick">选择文件<input type="file" accept={ACCEPT[mode]} multiple onChange={event=>{addFiles(event.target.files);event.target.value=''}}/></label>
+        <label className="secondary filepick">选择文件<input type="file" accept={Object.values(ACCEPT).join(',')} multiple onChange={event=>{addFiles(event.target.files);event.target.value=''}}/></label>
       </div>
       {fileSelectionError && <div className="formerror" role="alert">{fileSelectionError}</div>}
       {files.length > 0 && <div className="filequeue"><div className="queuehead"><b>待上传 · {files.length} 个文件</b><button className="textbutton" onClick={resetFiles}>清空</button></div>{files.map((file,index)=><div className="queuedfile" key={`${file.name}-${file.size}-${file.lastModified}`}><span><b>{file.name}</b><small>{formatBytes(file.size)}</small></span><button aria-label={`移除 ${file.name}`} onClick={()=>{setFiles(current=>current.filter((_,i)=>i!==index));setResults([])}}><X/></button></div>)}</div>}
       {results.length > 0 && <div className="fileresults"><div className="queuehead"><b>处理结果 · {results.filter(item=>item.parse_status==='SUCCESS').length} 成功 / {results.filter(item=>item.parse_status==='FAILED').length} 失败</b></div>{results.map(item=><FileResult item={item} key={item.file_id}/>)}</div>}
-    </>}
+    </div>}
     {error && <div className="formerror"><Warning/>{error}</div>}
-    <div className="modalactions"><button className="secondary" onClick={closeModal}>取消</button>
+    {mode !== '选择' && <div className="modalactions"><button className="secondary" onClick={closeModal}>取消</button>
       {results.length > 0 ? <>
         <button className="secondary" onClick={resetFiles}>重新选择</button>
         {firstSuccess && <button className="primary" onClick={()=>done({id:firstSuccess.inquiry_id})}><CheckCircle/>查看成功询盘</button>}
-      </> : <button className="primary" disabled={loading || (mode==='文本' ? text.trim().length < 10 : files.length === 0)} onClick={submit}>{loading?<CircleNotch className="spin"/>:mode==='文本'?<FloppyDisk/>:<FileArrowUp/>}{loading?'处理中':mode==='文本'?'创建询盘':'上传并解析'}</button>}
-    </div>
+      </> : <button className="primary" disabled={loading || (mode==='文本' ? text.trim().length < 10 : mode==='手动' ? !manual.subject.trim() || !manual.details.trim() : files.length === 0)} onClick={submit}>{loading?<CircleNotch className="spin"/>:mode==='文件'?<FileArrowUp/>:<FloppyDisk/>}{loading?'处理中':mode==='文件'?'上传并解析':'创建并开始分析'}</button>}
+    </div>}
   </section></div>
 }

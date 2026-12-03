@@ -5,6 +5,8 @@ import pytest
 from sqlalchemy import select
 
 from app.application.zhihu_question_service import ZhihuQuestionService
+from app.api.knowledge import zhihu_hot_list
+from app.core.errors import AppError
 from app.domains.extraction.models import InquiryExtractionRecord
 from app.providers.contracts import LLMResult, LLMUsage
 from app.providers.knowledge.contracts import KnowledgeErrorCode, KnowledgeProviderError
@@ -50,6 +52,19 @@ def test_hot_list_requires_secret():
     with pytest.raises(KnowledgeProviderError) as excinfo:
         asyncio.run(client.fetch())
     assert excinfo.value.code == KnowledgeErrorCode.AUTH
+
+
+def test_hot_list_endpoint_maps_provider_error_without_500(monkeypatch):
+    class _UnavailableClient:
+        async def fetch(self, limit=10):
+            raise KnowledgeProviderError(KnowledgeErrorCode.AUTH, "Access Secret 未配置")
+
+    monkeypatch.setattr("app.api.knowledge.ZhihuHotListClient", _UnavailableClient)
+    with pytest.raises(AppError) as excinfo:
+        zhihu_hot_list(limit=1, session=None)
+    assert excinfo.value.status_code == 503
+    assert excinfo.value.code == "PROVIDER_AUTH_FAILED"
+    assert excinfo.value.message == "Access Secret 未配置"
 
 
 def _structured(content: str):
