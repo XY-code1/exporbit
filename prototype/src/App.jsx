@@ -62,7 +62,7 @@ function Nav({openImport, active, setActive, inquiries, loading, error, reload, 
     <small className="nav-section-label">主工作区</small>
     <div className="nav-workspaces">
       {[
-        ['inquiry', '询盘工作台'], ['research', 'AI 研究'],
+        ['inquiry', '询盘工作台'], ['research', 'AI 研究 · 知乎'],
         ['actions', '业务行动'], ['knowledge', '企业知识库'],
       ].map(item => <button key={item[0]} className={workspace === item[0] ? 'active' : ''} onClick={() => onWorkspace(item[0])}>{item[1]}</button>)}
     </div>
@@ -101,9 +101,9 @@ function WorkHead({tab, setTab, current}) {
         <small>询盘工作台 / 询盘详情</small>
         <h1>{current[0]}</h1>
         <h4>{current[1]} <Pill t={current[2] === '待补充' ? 'amber' : 'blue'}>{current[2]}</Pill></h4>
-        <p>来源：PostgreSQL · {current[7] ? new Date(current[7]).toLocaleString() : '尚未创建'} · {current[4] || '—'}</p>
+        <p>文本询盘 · {current[7] ? new Date(current[7]).toLocaleString() : '尚未创建'} · 已安全保存</p>
       </div>
-      <div className="ai"><ShieldCheck/> POC-02 <span>DeepSeek 结构化提取已启用</span></div>
+      <div className="ai"><ShieldCheck/> AI 需求理解 <span>按实际服务状态运行</span></div>
     </div>
     <nav className="tabs">
       {[['snapshot', '业务概览'], ['customer', '客户情报'], ['match', '产品匹配'], ['knowledge', '知识研究'], ['reply', '商务回复']].map(x =>
@@ -120,9 +120,12 @@ function Block({title, extra}) {
   return <div className="block"><h3>{title}</h3>{extra}</div>
 }
 
-function Snapshot({current, extraction, extractionLoading, extracting, extractError, onExtract, onReload, isHistorical = false, snapshot, onFieldSaved}) {
+function Snapshot({current, extraction, extractionLoading, extracting, extractError, onExtract, onReload, onResearch, isHistorical = false, snapshot, onFieldSaved}) {
   const statusTone = s => s === 'CONFIRMED' ? 'green' : s === 'INFERRED' ? 'blue' : 'amber'
   const data = extraction?.structured_data
+  const extractionErrorMessage = extraction?.error_code === 'PROVIDER_CONFIGURATION'
+    ? 'AI 服务尚未完成配置。你仍可手动补充信息并继续知乎研究。'
+    : 'AI 暂时未完成需求理解，请重试或手动补充信息。'
   const rows = data ? [
     ['客户/公司', data.customer.company_name],
     ['联系人', data.customer.customer_name],
@@ -134,15 +137,20 @@ function Snapshot({current, extraction, extractionLoading, extracting, extractEr
     ['采购意图', data.business.purchasing_intent],
   ] : []
   return <section className="screen">
-    <Title cn="业务概览" en="Business Snapshot" sub="真实询盘原文与 DeepSeek 结构化提取">
+    <Title cn="业务概览" en="" sub="先理解客户需求，再补充缺失信息并进入研究">
       <button className="primary" disabled={extracting || extractionLoading} onClick={onExtract}>
         {extracting ? <CircleNotch className="spin"/> : <Sparkle/>}{extracting ? 'AI 分析中' : '运行 AI 提取'}
       </button>
     </Title>
-    <div className="summary"><EnvelopeSimple/><div><b>原始询盘（保持不变）</b><p>{current[5]}</p></div></div>
+    <div className="summary"><EnvelopeSimple/><div><b>英文询盘原文</b><p>{current[5]}</p></div></div>
+    <section className="snapshot-research-entry">
+      <div className="snapshot-kanshan"><img src="/assets/liu-kanshan-official.jpg" alt="知乎官方 IP 刘看山"/></div>
+      <div className="snapshot-research-copy"><span><i className="zhihulogo">知</i> 知乎 × 出海研究</span><h3>让看山研究助手补齐这封询盘的市场与行业信息</h3><p>围绕买家习惯、合规认证和报价条件生成业务问题；知乎结果先作为候选，人工确认后才进入证据链。</p></div>
+      <button className="secondary" onClick={onResearch}>开始知乎研究</button>
+    </section>
     {extractError && <div className="formerror" role="alert"><Warning/>{extractError}<button className="textbutton" onClick={onReload}>重新读取</button></div>}
-    {snapshot && <>
-      <Block title="业务字段（可人工确认）" extra={<small>人工修改优先于 AI，重跑不会覆盖</small>}/>
+    {snapshot && <details className="snapshot-fields" open={snapshot.fields.some(field => field.value != null)}>
+      <summary><span><b>待补充信息 · {snapshot.fields.filter(field => field.value == null).length} 项</b><small>展开后可逐项人工确认；人工修改不会被 AI 覆盖</small></span><CaretDown/></summary>
       <div className="facts editable">{snapshot.fields.map(field => <div key={field.name}>
         <b>{FIELD_LABELS[field.name] || field.name}</b>
         <span>{field.value ?? '—'}</span>
@@ -157,7 +165,7 @@ function Snapshot({current, extraction, extractionLoading, extracting, extractEr
           onRefresh={onFieldSaved}
         />
       </div>)}</div>
-    </>}
+    </details>}
     {data ? <>
       <div className="notice"><ShieldCheck/><b>{isHistorical ? '历史 AI 提取' : '真实 AI 提取'}</b><Pill t="blue">{extraction.provider} · {extraction.model}</Pill><span>提取记录 {extraction.extraction_id}</span></div>
       <div className="facts">{rows.map(([label, field]) => <div key={label}><b>{label}</b><span>{field.value ?? '—'}</span><Pill t={statusTone(field.status)}>{field.status}</Pill></div>)}</div>
@@ -177,11 +185,11 @@ function Snapshot({current, extraction, extractionLoading, extracting, extractEr
     </> : extractionLoading
       ? <div className="empty"><CircleNotch className="spin"/><h3>正在恢复最近一次提取</h3></div>
       : extraction?.extraction_status === 'FAILED'
-        ? <div className="formerror"><Warning/>{isHistorical ? '所选历史记录提取失败：' : '最近一次提取失败：'}{extraction.error_code || 'AI 提取失败'}</div>
+        ? <div className="formerror"><Warning/>{extractionErrorMessage}<span className="sr-only">{isHistorical ? '所选历史记录提取失败：' : '最近一次提取失败：'}{extraction.error_code || 'AI 提取失败'}</span></div>
         : extractError
           ? <div className="empty"><h3>未能恢复提取记录</h3><p>点击“重新读取”恢复数据库中的记录。</p></div>
           : <div className="empty"><Sparkle/><h3>尚未运行 AI 提取</h3><p>点击“运行 AI 提取”，系统会保存一条新的不可变提取记录。</p></div>}
-    <div className="demobanner"><Warning/><b>边界说明</b> 业务概览、产品匹配、知识研究与商务回复均由 API 驱动；来源标记为 DEMO 的内容仅用于演示。</div>
+    <div className="snapshot-source-note"><ShieldCheck/> LIVE、DEMO 与 UNAVAILABLE 状态始终明确区分，不把社区观点当作企业事实。</div>
   </section>
 }
 
@@ -258,7 +266,7 @@ export function App() {
   const displayExtraction = extractionState.history.find(item => item.extraction_id === selectedExtractionId) || extractionState.latest
   const isHistorical = Boolean(displayExtraction && displayExtraction.extraction_id !== extractionState.latest?.extraction_id)
   const mapInquiry = (x, i = 0) => [
-    x.customer_name || '未命名客户', x.subject, cn[x.workflow_status] || x.workflow_status, i, x.id, x.raw_text, x.source_type, x.created_at,
+    x.customer_name || '待识别客户', x.subject, cn[x.workflow_status] || x.workflow_status, i, x.id, x.raw_text, x.source_type, x.created_at,
   ]
   const load = async (preferredId = null) => {
     const requestVersion = ++listRequestVersion.current
@@ -385,7 +393,7 @@ export function App() {
               ? <>
                 {analysisTask?.id===active&&<AnalysisTimeline task={analysisTask} extraction={displayExtraction} onReview={()=>setAnalysisTask(null)}/>}
                 {isHistorical && <div className="notice">正在查看历史记录，未修改最新结果。<button className="textbutton" onClick={() => setSelectedExtractionId(null)}>返回最新记录</button></div>}
-                <Snapshot current={current} extraction={displayExtraction} isHistorical={isHistorical} extractionLoading={extractionState.loading} extracting={extractionState.extracting} extractError={extractionState.error} onExtract={runExtraction} onReload={extractionState.reload} snapshot={snapshotState.snapshot} onFieldSaved={snapshotState.reload}/>
+                <Snapshot current={current} extraction={displayExtraction} isHistorical={isHistorical} extractionLoading={extractionState.loading} extracting={extractionState.extracting} extractError={extractionState.error} onExtract={runExtraction} onReload={extractionState.reload} onResearch={() => setWorkspace('research')} snapshot={snapshotState.snapshot} onFieldSaved={snapshotState.reload}/>
                 <ExtractionHistory items={extractionState.history} selectedId={displayExtraction?.extraction_id} onSelect={setSelectedExtractionId}/>
               </>
               : tab === 'customer'
@@ -404,6 +412,7 @@ export function App() {
                   : <Reply state={communicationState} evidence={evidenceState.evidence} insights={evidenceState.insights} toast={pop}/>}
       </main>
       <CopilotPanel
+        workspace={workspace}
         inquiryId={workspace === 'knowledge' ? null : current[4]}
         current={current}
         extraction={displayExtraction}

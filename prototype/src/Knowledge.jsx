@@ -54,6 +54,13 @@ export function Knowledge({state, researchState, questions, setQuestions, toast,
   const [hotState, setHotState] = useState({loading: false, error: ''})
   const [draft, setDraft] = useState(null)
   const [draftError, setDraftError] = useState('')
+  const [stage, setStage] = useState('questions')
+  const sourceStatus = !zhihuEnabled ? 'DEMO' : hotState.loading ? 'CHECKING' : hotState.error ? 'UNAVAILABLE' : 'LIVE'
+  const sourceTone = sourceStatus === 'LIVE' ? 'green' : 'amber'
+  const stages = [
+    ['questions', '1', '业务问题'], ['plan', '2', '研究计划'], ['discovery', '3', '知乎检索'],
+    ['evidence', '4', '证据审核'], ['insight', '5', '洞察与行动'],
+  ]
 
   const handleQuestionDraft = async () => {
     if (!inquiryId) {
@@ -131,27 +138,28 @@ export function Knowledge({state, researchState, questions, setQuestions, toast,
     }
   }
 
-  return <section className="screen">
-    <Title cn="知识研究" en="Knowledge Intelligence" sub="从业务问题到证据、洞察与行动"/>
-    <div className="zhihucard">
-      <div className="zhihuinfo">
-        <b><span className="zhihulogo">知</span> 知乎官方开放平台</b>
-        <p>站内搜索 + 全网搜索，为买家习惯、合规要求与市场情报提供真实来源；结果经人工确认后进入证据链。</p>
-      </div>
+  return <section className="screen research-workspace">
+    <div className="research-hero">
+      <div className="kanshan-wrap"><img src="/assets/liu-kanshan-official.jpg" alt="知乎官方 IP 刘看山"/></div>
+      <div><span className="research-eyebrow"><i className="zhihulogo">知</i> 知乎行业研究</span><h2>看山研究助手</h2><p>围绕当前询盘，把社区经验与公开资料转化为可核验的业务证据。</p><small>知乎官方 IP · 刘看山</small></div>
       <label className="toggle">
         <input type="checkbox" checked={zhihuEnabled} onChange={e => setZhihuEnabled(e.target.checked)}/>
-        <i/>使用实时来源
+        <i/>{zhihuEnabled ? '实时来源已开启' : 'DEMO 来源'}
       </label>
     </div>
-    <div className="demobanner">
-      <Warning/>
-      <b>来源边界</b> {
-        zhihuEnabled
-          ? '当前使用知乎开放平台真实搜索（消耗账号额度）；未配置 Access Secret 或额度耗尽时，该来源会被记为不可用并保留其余结果。'
-          : '当前使用标记为 DEMO 的演示来源，仅用于演示流程，不代表实时结果。'
-      }
+    <nav className="research-steps" aria-label="研究流程">
+      {stages.map(([key, number, label]) => <button key={key} className={stage === key ? 'active' : ''} onClick={() => setStage(key)}><span>{number}</span><b>{label}</b></button>)}
+    </nav>
+    <div className="provider-strip">
+      <div><span className="zhihulogo">知</span><b>知乎站内搜索</b><Pill t={sourceTone}>{sourceStatus}</Pill></div>
+      <div><MagnifyingGlass/><b>全网搜索</b><Pill t={sourceTone}>{sourceStatus}</Pill></div>
+      <p>社区经验不等于官方事实；候选需人工确认后才进入证据链。</p>
     </div>
     {error && <div className="formerror" role="alert"><Warning/>{error}<button className="textbutton" onClick={reload}>重试</button></div>}
+    {stage === 'questions' && researchState?.questions?.length === 0 && <div className="research-starter"><div><b>建议先回答这 3 个业务问题</b><p>基于当前 ANC 耳机德国采购询盘生成，添加后可逐条研究。</p></div>{questions.slice(0, 3).map(question => <button key={question} onClick={() => researchState.addQuestion(question)}><Plus/>{question}</button>)}</div>}
+    {researchState && <ResearchPanel state={researchState} toast={toast} stage={stage}
+      providerCodes={zhihuEnabled ? ['zhihu_live', 'global_search'] : ['zhihu_demo']}/>}
+    {stage === 'discovery' && <>
     <div className="zhihuhot">
       <div className="zhihuhothead">
         <b><span className="zhihulogo">知</span> 行业风向 · 出海/跨境热议</b>
@@ -195,9 +203,8 @@ export function Knowledge({state, researchState, questions, setQuestions, toast,
         </div>
       </div>}
     </div>
-
-    {researchState && <ResearchPanel state={researchState} toast={toast}
-      providerCodes={zhihuEnabled ? ['zhihu_live', 'global_search'] : ['zhihu_demo']}/>}
+    </>}
+    {stage === 'evidence' && <>
     <Block title={`证据列表 · ${evidence.length} 条`} extra={<button onClick={onOpenDrawer}>查看证据抽屉</button>}/>
     {evidence.length === 0
       ? <div className="empty"><BookOpen/><h3>尚无证据</h3><p>执行研究或手工导入证据，证据会保存快照与来源信息。</p></div>
@@ -227,6 +234,8 @@ export function Knowledge({state, researchState, questions, setQuestions, toast,
         <button className="primary" disabled={busy === 'manual'} onClick={handleAddManual}>{busy === 'manual' ? <CircleNotch className="spin"/> : <Check/>}保存证据</button>
       </div>
     </div>
+    </>}
+    {stage === 'insight' && <>
     <Block title={`业务洞察 · ${insights.length} 条`}/>
     {insights.length === 0
       ? <div className="empty"><Sparkle/><h3>尚无洞察</h3><p>基于已保存证据记录第一条业务洞察。</p></div>
@@ -266,5 +275,6 @@ export function Knowledge({state, researchState, questions, setQuestions, toast,
       <span>→</span>
       <div className="focus"><small>Recommended Action</small><b>{insights.length ? '查看洞察并打开商务回复' : '先研究证据并记录洞察'}</b></div>
     </div>
+    </>}
   </section>
 }

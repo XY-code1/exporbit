@@ -16,7 +16,7 @@ const RUN_STATUS_TONE = {SUCCESS: 'green', PARTIAL_SUCCESS: 'amber', FAILED: 're
  * - 待确认候选（candidate）还不是证据，需要人做决定；
  * - 只有接受之后才进入证据链。
  */
-export function ResearchPanel({state, toast, providerCodes}) {
+export function ResearchPanel({state, toast, providerCodes, stage = 'all'}) {
   const {questions, runs, candidates, loading, researching, error, reload, addQuestion, removeQuestion, research, decide} = state
   const [newQuestion, setNewQuestion] = useState('')
   const [busy, setBusy] = useState('')
@@ -56,16 +56,11 @@ export function ResearchPanel({state, toast, providerCodes}) {
   }
 
   return <>
-    <div className="demobanner">
-      <Warning/>
-      <b>来源边界</b> 已接入知乎官方开放平台（站内搜索 / 全网搜索 / 直答）；未配置 Access Secret 时该来源显式不可用。研究结果先进入待确认候选，不会自动成为证据。
-    </div>
-
     {error && <div className="formerror" role="alert"><Warning/>{error}
       <button className="textbutton" onClick={reload}>重试</button>
     </div>}
 
-    <div className="block"><h3>业务问题 · {questions.length} 条</h3></div>
+    {(stage === 'questions' || stage === 'all') && <><div className="block"><h3>业务问题 · {questions.length} 条</h3></div>
     {questions.length === 0
       ? <div className="empty"><MagnifyingGlass/><h3>尚无业务问题</h3><p>先记录一个具体的业务问题，研究才有明确目标。</p></div>
       : <div className="questions">{questions.map((question, index) => <div className="question" key={question.id}>
@@ -87,9 +82,9 @@ export function ResearchPanel({state, toast, providerCodes}) {
         placeholder="添加业务问题"
       />
       <button className="secondary" onClick={submitQuestion}><Plus/>添加</button>
-    </div>
+    </div></>}
 
-    <div className="block">
+    {(stage === 'discovery' || stage === 'all') && <><div className="block">
       <h3>待确认候选 · {candidates.length} 条</h3>
       <small>候选还不是证据。接受后才会写入证据链，并保留来源与快照哈希。</small>
     </div>
@@ -126,9 +121,9 @@ export function ResearchPanel({state, toast, providerCodes}) {
                 </button>
               </span>
             </footer>
-          </article>)}</div>}
+          </article>)}</div>}</>}
 
-    {runs.length > 0 && <>
+    {(stage === 'plan' || stage === 'all') && (runs.length > 0 ? <>
       <div className="block"><h3>研究记录 · {runs.length} 次</h3></div>
       <div className="runs">{runs.map(run => <article key={run.id}>
         <div className="riskhead">
@@ -150,6 +145,6 @@ export function ResearchPanel({state, toast, providerCodes}) {
           </li>)}
         </ul>}
       </article>)}</div>
-    </>}
+    </> : <div className="empty"><MagnifyingGlass/><h3>尚无研究记录</h3><p>先选择一个业务问题并运行研究，系统会按真实 Provider 状态记录执行结果。</p></div>)}
   </>
 }

@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 import {
   ArrowsOutLineHorizontal, Brain, CaretDoubleRight, CaretLeft, ChatCircleDots,
-  CircleNotch, Compass, Lightbulb, MagnifyingGlass, PaperPlaneTilt, Warning,
+  CircleNotch, Compass, Lightbulb, MagnifyingGlass, PaperPlaneTilt, ShieldCheck, Warning,
 } from '@phosphor-icons/react'
 import {ActionsPanel} from './ActionsPanel'
 
@@ -17,6 +17,7 @@ function Status({tone = 'neutral', children}) {
 }
 
 export function CopilotPanel({
+  workspace,
   inquiryId,
   current,
   extraction,
@@ -53,8 +54,8 @@ export function CopilotPanel({
     window.addEventListener('pointerup', stop)
   }
 
-  if (!open || !inquiryId) return <button className={`copilot-rail ${!inquiryId ? 'idle' : ''}`} onClick={() => inquiryId && setOpen(true)} aria-label={inquiryId ? '展开 AI Copilot' : '选择询盘后可使用 AI Copilot'} title={inquiryId ? '展开 AI Copilot' : '请先选择询盘'}>
-    <Brain weight="duotone"/><span>AI Copilot</span><CaretLeft/>
+  if (!open || !inquiryId) return <button className={`copilot-rail ${!inquiryId ? 'idle' : ''}`} onClick={() => inquiryId && setOpen(true)} aria-label={inquiryId ? '展开业务副驾驶' : '选择询盘后可使用业务副驾驶'} title={inquiryId ? '展开业务副驾驶' : '请先选择询盘'}>
+    <Brain weight="duotone"/><span>业务副驾驶</span><CaretLeft/>
   </button>
 
   const busy = extractionState.loading || extractionState.extracting || researchState.loading || researchState.researching
@@ -66,7 +67,7 @@ export function CopilotPanel({
       <ArrowsOutLineHorizontal/>
     </button>
     <div className="copilot-head">
-      <div className="copilot-title"><span><Brain weight="duotone"/></span><div><b>AI Copilot</b><small>上下文业务副驾驶</small></div></div>
+      <div className={`copilot-title ${workspace === 'research' ? 'kanshan' : ''}`}><span>{workspace === 'research' ? <img src="/assets/liu-kanshan-official.jpg" alt="刘看山"/> : <Brain weight="duotone"/>}</span><div><b>{workspace === 'research' ? '看山研究助手' : '业务副驾驶'}</b><small>{workspace === 'research' ? '知乎知识探索 · 当前询盘' : '当前询盘的任务与下一步'}</small></div></div>
       <button className="iconbutton" onClick={() => setOpen(false)} aria-label="收起 AI Copilot"><CaretDoubleRight/></button>
     </div>
     <div className="copilot-modes" role="tablist">
@@ -86,10 +87,10 @@ export function CopilotPanel({
       <div className="copilot-scroll">
         <>
           <section className="context-card">
-            <div className="context-eyebrow"><span>当前询盘</span><Status tone="live">DATABASE</Status></div>
+            <div className="context-eyebrow"><span>当前询盘</span><Status tone="live">已保存</Status></div>
             <h3>{current[0]}</h3>
             <p>{current[1]}</p>
-            <small>{current[4]}</small>
+            <small>数据来自当前询盘，不显示内部技术标识</small>
           </section>
 
           {busy && <div className="copilot-feedback loading"><CircleNotch className="spin"/><div><b>正在同步实际任务状态</b><small>状态来自当前后端请求，不使用模拟计时器。</small></div></div>}
@@ -114,15 +115,10 @@ export function CopilotPanel({
             </div>
           </section>
 
-          <section className="copilot-section copilot-note">
-            <ChatCircleDots/><div><b>对话能力尚未接入</b><p>输入会保留在当前浏览器，但不会伪装成后端 AI 结果。</p></div>
-          </section>
+          <section className="copilot-section copilot-note"><ChatCircleDots/><div><b>任务式副驾驶</b><p>当前版本通过上方真实操作入口协助处理，不展示无效聊天输入框。</p></div></section>
         </>
       </div>
-      <form className="copilot-composer" onSubmit={event => event.preventDefault()}>
-        <textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder={inquiryId ? '记录想让 Copilot 处理的问题…' : '请先选择询盘'} disabled={!inquiryId}/>
-        <div><small>{draft ? '草稿已在当前界面保留' : '不会自动发送或生成结果'}</small><button disabled title="对话 API 尚未接入"><PaperPlaneTilt/></button></div>
-      </form>
+      <div className="copilot-boundary"><ShieldCheck/>仅显示真实任务状态，不模拟对话结果</div>
     </>}
   </aside>
 }
