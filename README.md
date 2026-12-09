@@ -486,10 +486,10 @@ This diagram represents the intended architecture. Actual implementation status 
 
 ## 9. Project Status
 
-- 审计基线：`main` @ `6a1de1c`（2026-11-30 代码级审计，见 `docs/STAGE_4_5_AUDIT_REPORT.md`）
-- 迁移链：`0001 → … → 0010`，head `20261130_0010`；本次审计实测升级成功。
-- 后端全量测试：**需数据库**。`REQUIRE_TEST_DB=1` + 已迁移的 PostgreSQL 为 **240 passed / 0 skipped**（本次审计在 PostgreSQL 16.2 上复现）；无数据库时严格模式直接失败，宽松模式下依赖数据库的用例跳过并打印未验证告警。详见「运行测试」与 `docs/CURRENT_IMPLEMENTATION_STATUS.md`。
-- 原型前端：`npm run build`、`npm run test:sites`（4）、`npm run test:extractions`（9）、`npm run test:ui`（34）均通过。
+- 代码基线：`main` @ `8f6804f`（含 PR #16 首页意图、#17 知乎能力增强、#18 热榜与社区求助，以及后续工作区信息架构与知乎研究工作区增强）
+- 迁移链：`0001 → … → 0014`，head `20261202_0014`；升级/降级实测通过。
+- 后端全量测试：**需数据库**。`REQUIRE_TEST_DB=1` + 已迁移的 PostgreSQL 为 **284 passed / 0 skipped**；无数据库时严格模式直接失败，宽松模式下依赖数据库的用例跳过并打印未验证告警。详见「运行测试」与 `docs/CURRENT_IMPLEMENTATION_STATUS.md`。
+- 原型前端：`npm run build`、`npm run test:ui`（51）、`npm run test:extractions`（9）、`npm run test:sites`（4）均通过。
 
 当前阶段：
 
@@ -497,10 +497,10 @@ This diagram represents the intended architecture. Actual implementation status 
 |---|---|
 | 0 架构评审与 POC | **已关闭**（2026-11-18） |
 | 1 Inquiry Foundation | **已完成并实测通过** |
-| 2 Product & Customer Intelligence | **部分完成** |
+| 2 Product & Customer Intelligence | **部分完成**（跨询盘视图、多产品匹配、同名候选未做） |
 | 3 Knowledge & Evidence | **已完成并实测通过** |
-| 4 Insight, Action & Communication | **部分完成**（Action 未开始） |
-| 5 Hardening & Demo Release | **未开始**（无认证/租户、无全栈部署、无备份恢复） |
+| 4 Insight, Action & Communication | **已完成**（Action 模型/API/前端、证据链、回复闭环） |
+| 5 Hardening & Demo Release | **进行中**（全栈部署与演示数据已就绪；认证/租户、备份恢复、监控未做） |
 
 阶段 0 结论（2026-11-18）：
 
@@ -528,34 +528,42 @@ cd backend && pytest
 
 跳过的用例覆盖持久化、revision/409、文件导入与抽取 API；宽松模式的「通过」不代表这些行为已被验证。
 
-已完成（阶段 1–3，均实测通过）：
+### 本地启动（比赛演示）
 
-- 产品定位与产品边界、PRD V1.1、Inquiry Workspace 设计与决策文档
+```bash
+cp .env.example .env      # 填 DEEPSEEK_API_KEY 与 ZHIHU_ACCESS_SECRET
+docker compose up --build
+# 打开 http://localhost:8010 （前后端同源，演示数据自动预置）
+```
+
+详见 `docs/DEPLOY.md`。
+
+已完成（均实测通过）：
+
+- 产品定位与边界、Inquiry Workspace 设计与决策文档；新增 `docs/design/` 设计体系（信息架构、组件重构、Copilot 交互、AI 研究流等 7 份）
 - 后端最小骨架、迁移与 inquiry API 纵向切片
 - DeepSeek 结构化抽取与业务路径接入（不可变 extraction 记录）
 - PDF/图片/EML 解析与页级溯源
 - Evidence provenance、快照哈希与 Provider 故障隔离
-- Evidence/Insight API（手工与 DEMO 证据采集、列表/详情、洞察创建与溯源查询）
 - AI 抽取结果写入 `extracted_fields`，人工字段按 `origin` 保护不被覆盖（A2）
-- CI 严格测试口径：数据库缺失或未迁移时失败（A1）
-- 审计日志 `audit_logs`（与业务同事务，A3）
-- 字段级人工编辑、`If-Match`/409 并发控制与前端编辑入口（A4）
-- 文件失败重试与未关联失败文件查询（A5）
-- 端到端测试：创建 → 上传 → 抽取 → 人工修改 → 刷新校验（A6，HTTP 级）
-- 服务端 Snapshot 聚合、询盘列表游标分页、前后端统一上传限制
-- Evidence 编辑/删除与 Insight 更新（快照不可变；被引用证据拒绝删除）
+- CI 严格测试口径（A1）、审计日志（A3）、字段级编辑与 `If-Match`/409（A4）、文件重试（A5）、端到端测试（A6）
+- 服务端 Snapshot 聚合、询盘游标分页、前后端统一上传限制
 - 产品档案与五维匹配（规格 / MOQ / OEM-ODM / 交付 / 认证），UNKNOWN 不自动当 MATCH
-- 企业产品资料维护：手动建档 / 编辑 / 删除 / CSV 批量导入；回复生成会引用匹配到的产品档案
-- 客户情报 `customer_profiles` + `customer_risk_signals`（迁移 `0009`）；风险不评分
-- 知识研究：业务问题、research_run、discovery candidate 人工晨升、单源故障隔离（迁移 `0010`）
-- 商务回复：不可变版本、恢复为新版本、`confirm`/`revoke` 带 `If-Match`（迁移 `0007`）
+- **企业产品资料维护**：手动建档 / 编辑 / 删除 / CSV 批量导入；回复生成会引用匹配到的产品档案
+- 客户情报 `customer_profiles` + `customer_risk_signals`；风险不评分
+- 知识研究：业务问题、research_run、discovery candidate 人工晨升、单源故障隔离
+- **知乎开放能力**：站内搜索 + 全网搜索（每次返回 Top 5，带作者/赞/评论/权威等级标签）、直答综合研判、热榜「行业风向」
+- **向社区求助**：把询盘信息缺口脱敏成知乎提问草稿（含复制与发布入口）
+- 商务回复：不可变版本、恢复为新版本、`confirm`/`revoke` 带 `If-Match`
+- **Action 闭环**：`business_actions`（模型/API/前端面板）、Insight→Action 溯源、状态机与审计
+- **前端体验**：首次引导、意图式首页、产品资料页、Copilot 面板
+- 全栈部署：`backend/Dockerfile` + `docker-compose.yml`（同源、健康检查、演示数据种子）
 
 尚未完成：
 
-- **阶段 4**：Action 数据模型 / API / 前端（`docs/STAGE_4_IMPLEMENTATION_PLAN.md`）
-- **阶段 2 收尾**：跨询盘产品缺口视图；多产品需求匹配；同名主体候选
-- **阶段 5**：认证与租户隔离、全栈部署、备份恢复演练、日志脱敏与监控
-- ~~知乎实时接入~~ 已接入；官方来源接入（直答/热榜/问题发现）仍可做
+- **阶段 2 收尾**：跨询盘产品缺口视图；多产品需求匹配（现只比较首个需求）；同名主体候选
+- **阶段 5**：认证与租户隔离（E1 决策文档已交付待批）、备份恢复演练、日志脱敏与监控
+- 知乎「问题发现 / 回答摘要」（已登记为 PLANNED）；市场知识沉淀为跨询盘知识库
 
 > 已知限制：研究已接入知乎官方实时搜索（需 `ZHIHU_ACCESS_SECRET`），未配置时该源显式不可用；研究为同步执行；`actor_id` 仍是固定本地用户；前端仍为 `prototype/`（JSX）。详见 `docs/CURRENT_IMPLEMENTATION_STATUS.md`。
 >
@@ -594,7 +602,9 @@ docs/
 ├── STAGE_4_5_AUDIT_REPORT.md
 ├── STAGE_4_IMPLEMENTATION_PLAN.md
 ├── STAGE_5_HARDENING_PLAN.md
-└── ZHIHU_S3_POC_PLAN.md
+├── ZHIHU_S3_POC_PLAN.md
+├── DEPLOY.md
+└── design/            （信息架构、组件重构、Copilot 交互、AI 研究流、设计体系）
 ```
 
 以上是目标文档体系。实际文件以仓库现状为准，不得虚构已经存在的文档。
